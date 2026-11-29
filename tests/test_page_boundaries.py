@@ -100,3 +100,33 @@ def test_corrupt_pdb_upload_page_shows_error(monkeypatch):
     app.radio[0].set_value('上传PDB文件').run()
     assert not app.exception
     assert any('PDB' in item.value for item in app.error)
+
+
+def test_md_page_clears_dead_worker_lock_with_stale_progress(monkeypatch, tmp_path):
+    import json
+    import subprocess
+
+    page = importlib.import_module('pages.page_molecular_dynamics')
+    process = subprocess.Popen([sys.executable, '-c', 'pass'])
+    process.wait(timeout=5)
+    output = tmp_path / 'md_worker_test'
+    output.mkdir()
+    (output / 'progress.txt').write_text('0.5\n运行中')
+    cache = tmp_path / 'egfr_md_cache'
+    cache.mkdir()
+    lock = cache / 'worker.lock'
+    lock.write_text(json.dumps({'pid': process.pid, 'output_dir': str(output)}))
+    monkeypatch.setattr(page.tempfile, 'gettempdir', lambda: str(tmp_path))
+    monkeypatch.setattr(page, '_check_md_deps', lambda: False)
+    monkeypatch.setattr(page, '_get_dep_errors', lambda: {'openmm': '未安装'})
+    app = AppTest.from_string(
+        'from pages.page_molecular_dynamics import page_molecular_dynamics\npage_molecular_dynamics()'
+    )
+    app.session_state['md_go_to_run'] = True
+    app.session_state['md_process'] = 'restored'
+    app.session_state['md_output_dir'] = str(output)
+    app.run(timeout=20)
+    assert not app.exception
+    assert app.session_state['md_process'] is None
+    assert 'worker 崩溃' in app.session_state['md_error']
+    assert not lock.exists()
