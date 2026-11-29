@@ -10,6 +10,7 @@ import pandas as pd
 import streamlit as st
 
 from components.knime_export import knime_export_section
+from input_validation import read_pdb_upload
 
 
 def page_molecular_docking():
@@ -106,8 +107,11 @@ def page_molecular_docking():
                 key="docking_pdb_upload",
             )
             if uploaded_file:
-                pdb_content = uploaded_file.read()
-                st.success(f"已加载: {uploaded_file.name}")
+                try:
+                    pdb_content = read_pdb_upload(uploaded_file).encode("utf-8")
+                    st.success(f"已加载: {uploaded_file.name}")
+                except ValueError as exc:
+                    st.error(str(exc))
 
     with col2:
         st.subheader("💊 配体分子")

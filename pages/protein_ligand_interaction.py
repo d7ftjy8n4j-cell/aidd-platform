@@ -3,6 +3,7 @@
 """
 import streamlit as st
 from interaction_utils import analyze_plip
+from input_validation import read_pdb_upload, validate_pdb_id
 
 
 def page_protein_ligand_interaction():
@@ -49,11 +50,19 @@ def page_protein_ligand_interaction():
             else:
                 uploaded_file = st.file_uploader("上传 PDB 文件", type=['pdb', 'ent'])
                 if uploaded_file:
-                    pdb_content = uploaded_file.read()
-                    analyze_btn = st.button("🚀 开始分析", type="primary")
+                    try:
+                        pdb_content = read_pdb_upload(uploaded_file).encode("utf-8")
+                        analyze_btn = st.button("🚀 开始分析", type="primary")
+                    except ValueError as exc:
+                        st.error(str(exc))
 
     # ---------- 执行分析 ----------
     if analyze_btn:
+        if pdb_id:
+            valid, message = validate_pdb_id(pdb_id.strip())
+            if not valid:
+                st.error(message)
+                return
         if not pdb_id and not pdb_content:
             st.warning("请提供有效的 PDB ID 或上传文件")
             st.stop()

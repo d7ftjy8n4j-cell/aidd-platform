@@ -270,6 +270,7 @@ import joblib
 import json
 import re
 from utils.prediction_status import render_prediction_status_bar
+from input_validation import read_csv_upload, validate_smiles as _validate_smiles
 
 # ========== 3D结构可视化导入 ==========
 try:
@@ -385,18 +386,10 @@ def get_model_performance(model_type='rf', predictor=None):
     return {}
 
 def validate_smiles(smiles):
-    if not re.match(Config.SMILES_PATTERN, smiles):
-        logging.warning(f"SMILES字符格式不合法: {smiles[:50]}...")
-        return False
-    try:
-        from rdkit import Chem
-        mol = Chem.MolFromSmiles(smiles)
-        return mol is not None
-    except ImportError:
-        return True
-    except Exception as e:
-        logging.error(f"RDKit验证SMILES失败: {e}")
-        return False
+    valid, message = _validate_smiles(smiles, Config.MAX_SMILES_LENGTH)
+    if not valid:
+        logging.warning(message)
+    return valid
 
 def check_gnn_model_files():
     gnn_predictor_path = os.path.join(Config.BASE_DIR, "gnn_predictor.py")
@@ -1018,7 +1011,11 @@ def page_drug_screening():
     else:
         uploaded_csv = st.file_uploader("上传分子列表 CSV (需包含 smiles 列)", type="csv")
         if uploaded_csv:
-            df = pd.read_csv(uploaded_csv)
+            try:
+                df = read_csv_upload(uploaded_csv, required=())
+            except ValueError as exc:
+                st.error(str(exc))
+                return
             st.write(f"已加载 {len(df)} 个分子")
             cols = df.columns.tolist()
             smiles_col = st.selectbox("选择 SMILES 列", cols, index=cols.index('smiles') if 'smiles' in cols else 0)
@@ -1145,11 +1142,13 @@ def page_3d_structure():
         else:
             uploaded_file = st.file_uploader("上传 .pdb", type="pdb")
             if uploaded_file:
-                viz_tool.load_from_file(uploaded_file)
-                st.session_state.viz_data_loaded = True
-                st.session_state.viz_data_source = "local"
-                st.session_state.viz_raw_data = viz_tool.pdb_data
-                load_success = True
+                if viz_tool.load_from_file(uploaded_file):
+                    st.session_state.viz_data_loaded = True
+                    st.session_state.viz_data_source = "local"
+                    st.session_state.viz_raw_data = viz_tool.pdb_data
+                    load_success = True
+                else:
+                    st.error("PDB 文件为空、损坏或超过上传大小限制，请检查后重试")
 
         st.markdown("---")
         st.subheader("2. 样式设置")

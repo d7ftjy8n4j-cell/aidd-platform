@@ -20,6 +20,7 @@ import shutil
 from pathlib import Path
 import streamlit as st
 import numpy as np
+from input_validation import read_pdb_upload
 
 from md_utils import (
     _check_md_deps, _get_dep_errors,
@@ -272,8 +273,12 @@ def page_molecular_dynamics():
         else:
             uploaded = st.file_uploader("上传 .pdb 文件", type=["pdb", "ent"], key="md_pdb_uploader")
             if uploaded:
-                st.session_state["md_pdb_content"] = uploaded.read()
-                st.success(f"✅ 已加载: {uploaded.name}")
+                try:
+                    st.session_state["md_pdb_content"] = read_pdb_upload(uploaded).encode("utf-8")
+                    st.success(f"✅ 已加载: {uploaded.name}")
+                except ValueError as exc:
+                    st.session_state["md_pdb_content"] = None
+                    st.error(str(exc))
             elif st.session_state.get("md_pdb_content") is not None:
                 # 用户用 X 移除了文件 → 同步清除缓存，避免用过期内容启动模拟
                 st.session_state["md_pdb_content"] = None

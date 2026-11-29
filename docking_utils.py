@@ -17,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 import streamlit as st
+from input_validation import validate_docking_parameters
 
 # ---------- 懒加载重型依赖 ----------
 
@@ -297,6 +298,9 @@ def run_smina(
     -------
     str : smina 标准输出文本
     """
+    valid, message = validate_docking_parameters(num_poses, exhaustiveness)
+    if not valid:
+        raise ValueError(message)
     # 用 find_smina_executable() 解析绝对路径：只查 PATH 会在
     # "conda 装了但 PATH 里没有 Library\\bin" 的情况下误报未安装。
     smina_exe = find_smina_executable()
