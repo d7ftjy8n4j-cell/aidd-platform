@@ -4,6 +4,7 @@ structure_viz.py
 """
 import requests
 import streamlit as st
+from input_validation import read_pdb_upload, validate_pdb_id
 
 try:
     import py3Dmol
@@ -20,6 +21,9 @@ class StructureVisualizer:
 
     def load_from_pdb_id(self, pdb_id):
         self.pdb_id = pdb_id
+        self.pdb_data = None
+        if not validate_pdb_id(pdb_id)[0]:
+            return False
         try:
             url = f"https://files.rcsb.org/download/{pdb_id}.pdb"
             response = requests.get(url, timeout=30)
@@ -33,11 +37,8 @@ class StructureVisualizer:
     def load_from_file(self, uploaded_file):
         self.pdb_id = uploaded_file.name
         try:
-            content = uploaded_file.getvalue()
-            self.pdb_data = (
-                content.decode("utf-8") if isinstance(content, bytes) else str(content)
-            )
-        except (AttributeError, UnicodeDecodeError, OSError):
+            self.pdb_data = read_pdb_upload(uploaded_file)
+        except (AttributeError, ValueError, OSError):
             self.pdb_data = None
             return False
         return bool(self.pdb_data)

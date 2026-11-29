@@ -20,6 +20,8 @@ import shutil
 from pathlib import Path
 import streamlit as st
 import numpy as np
+from input_validation import read_pdb_upload
+from task_runtime import is_process_running, terminate_process, read_log_tail
 
 from md_utils import (
     _check_md_deps, _get_dep_errors,
@@ -103,25 +105,7 @@ def page_molecular_dynamics():
                 lock_data = json.load(f)
             saved_dir = lock_data.get("output_dir", "")
             saved_pid = lock_data.get("pid", 0)
-            # 检查进程是否还活着（仅 Windows 可用 OpenProcess；其他平台按 PID 存活判断）
-            alive = False
-            if saved_pid and saved_dir and os.path.isdir(saved_dir):
-                if os.name == "nt":
-                    try:
-                        import ctypes
-                        kernel32 = ctypes.windll.kernel32
-                        handle = kernel32.OpenProcess(0x0400, False, saved_pid)  # PROCESS_QUERY_INFORMATION
-                        if handle:
-                            kernel32.CloseHandle(handle)
-                            alive = True
-                    except Exception:
-                        pass  # 非 Windows 或进程不存在
-                else:
-                    try:
-                        os.kill(saved_pid, 0)  # 仅探测是否存在
-                        alive = True
-                    except (OSError, ProcessLookupError):
-                        alive = False
+            alive = bool(saved_dir and os.path.isdir(saved_dir) and is_process_running(saved_pid))
             if alive:
                 # 进程还在跑 → 恢复轮询状态
                 st.session_state["md_output_dir"] = saved_dir
@@ -272,8 +256,12 @@ def page_molecular_dynamics():
         else:
             uploaded = st.file_uploader("上传 .pdb 文件", type=["pdb", "ent"], key="md_pdb_uploader")
             if uploaded:
-                st.session_state["md_pdb_content"] = uploaded.read()
-                st.success(f"✅ 已加载: {uploaded.name}")
+                try:
+                    st.session_state["md_pdb_content"] = read_pdb_upload(uploaded).encode("utf-8")
+                    st.success(f"✅ 已加载: {uploaded.name}")
+                except ValueError as exc:
+                    st.session_state["md_pdb_content"] = None
+                    st.error(str(exc))
             elif st.session_state.get("md_pdb_content") is not None:
                 # 用户用 X 移除了文件 → 同步清除缓存，避免用过期内容启动模拟
                 st.session_state["md_pdb_content"] = None
@@ -451,20 +439,17 @@ def page_molecular_dynamics():
                 if cancel_clicked:
                     if not is_restored:
                         try:
-                            process.terminate()
-                            process.wait(timeout=5)
-                        except Exception:
-                            try:
-                                process.kill()
-                            except Exception:
-                                pass
+                            terminate_process(process)
+                        except (OSError, subprocess.TimeoutExpired) as exc:
+                            st.error(f"模拟进程尚未回收，请重试取消: {exc}")
+                            return
                     else:
                         # 恢复模式下杀 PID
                         try:
                             with open(_WORKER_LOCK_FILE, "r") as lf:
                                 lock_data = json.load(lf)
                             pid = lock_data.get("pid", 0)
-                            if pid:
+                            if is_process_running(pid):
                                 try:
                                     import signal
                                     os.kill(pid, signal.SIGTERM)
@@ -492,15 +477,9 @@ def page_molecular_dynamics():
                         with open(_WORKER_LOCK_FILE, "r") as lf:
                             lock_data = json.load(lf)
                         pid = lock_data.get("pid", 0)
-                        if pid:
-                            import ctypes
-                            kernel32 = ctypes.windll.kernel32
-                            handle = kernel32.OpenProcess(0x0400, False, pid)
-                            if handle:
-                                kernel32.CloseHandle(handle)
-                                running = True
-                    except Exception:
-                        running = os.path.exists(progress_file)
+                        running = is_process_running(pid)
+                    except (OSError, ValueError):
+                        running = False
                 else:
                     running = process.poll() is None
 
@@ -572,8 +551,7 @@ def page_molecular_dynamics():
                             st.error(f"**错误详情**：{error_msg}")
                             with st.expander("🔍 原始错误输出"):
                                 try:
-                                    with open(worker_log_path, "r", encoding="utf-8", errors="replace") as log_file:
-                                        stderr_output = log_file.read()
+                                    stderr_output = read_log_tail(worker_log_path)
                                     st.code(stderr_output[-2000:] or "(无输出)", language="text")
                                 except Exception:
                                     st.code("(无法读取错误输出)", language="text")

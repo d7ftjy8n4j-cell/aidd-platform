@@ -20,6 +20,7 @@ from io import StringIO
 import numpy as np
 import requests
 import streamlit as st
+from input_validation import validate_md_parameters, validate_pdb_id
 
 # ---- Windows: 确保 conda Library\bin 在 DLL 搜索路径中 ----
 if sys.platform == "win32":
@@ -98,6 +99,9 @@ def _get_dep_errors():
 
 def download_pdb(pdb_id: str, save_dir: str = None) -> str:
     """从 RCSB 下载 PDB 文件，返回本地路径"""
+    valid, message = validate_pdb_id(pdb_id)
+    if not valid:
+        raise ValueError(message)
     if save_dir is None:
         save_dir = tempfile.gettempdir()
     os.makedirs(save_dir, exist_ok=True)
@@ -477,10 +481,9 @@ def run_md_simulation(
         "log": str,                 # 模拟日志
     }
     """
-    if not isinstance(total_steps, int) or total_steps <= 0:
-        raise ValueError("total_steps 必须是正整数")
-    if not isinstance(write_interval, int) or write_interval <= 0:
-        raise ValueError("write_interval 必须是正整数")
+    valid, message = validate_md_parameters(total_steps, write_interval)
+    if not valid:
+        raise ValueError(message)
 
     import openmm as mm
     import openmm.app as app

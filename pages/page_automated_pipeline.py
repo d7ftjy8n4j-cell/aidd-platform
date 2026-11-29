@@ -12,6 +12,7 @@ from datetime import datetime
 from utils.pipeline import Pipeline, SingleMoleculeResult
 from utils.prediction_status import render_prediction_status_bar
 from components.knime_export import knime_export_section
+from input_validation import read_csv_upload
 
 
 @st.cache_resource
@@ -102,7 +103,7 @@ def page_automated_pipeline():
             )
             if uploaded:
                 try:
-                    df = pd.read_csv(uploaded)
+                    df = read_csv_upload(uploaded)
                     if 'smiles' in df.columns:
                         smiles_list = df['smiles'].dropna().astype(str).tolist()
                         st.success(f"已加载 {len(smiles_list)} 个分子")

@@ -16,6 +16,7 @@ import streamlit as st
 import logging
 
 from components.knime_export import knime_export_section
+from input_validation import upload_bytes, validate_model_upload
 
 # RDKit 用于 2D 结构渲染
 try:
@@ -191,11 +192,15 @@ def page_molecular_generation():
         if uploaded_model and st.button("📂 加载模型", key="molgen_load_btn"):
             with st.spinner("加载模型..."):
                 try:
+                    content = upload_bytes(uploaded_model)
+                    valid, message = validate_model_upload(uploaded_model.name, len(content))
+                    if not valid:
+                        raise ValueError(message)
                     from utils.molecular_generation_utils import MolecularGenerator
 
                     import tempfile, os
                     with tempfile.NamedTemporaryFile(suffix=".pt", delete=False) as tmp:
-                        tmp.write(uploaded_model.read())
+                        tmp.write(content)
                         model_path = tmp.name
 
                     try:
