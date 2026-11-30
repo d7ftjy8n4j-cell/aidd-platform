@@ -1,0 +1,33 @@
+{
+  "commit": "c7d67bf111fa61c32d06da38371bbbaea882cf88",
+  "files": {
+    "RESULTS.md": "f25ca2bd4e3334f2dd0c3511e698cb9169b45c24cdda7b9a9d706e200b2dd968",
+    "START.md": "8693796283fce528f268b6f999fe37c6947d995638108364f048d8fc21a22aca",
+    "audit/ACCEPTANCE.md": "e3dcf6115248dfd66bb5c698936f41e5bfde27e3eea7c003869c240c0600d272",
+    "audit/ARCHITECTURE.md": "00bcfb4797b91b8138bcb885f800ae499984baa118f4fac0e29b1ee15d11e4d6",
+    "audit/AUDIT.md": "c031d0f01b6c297a4681e50614f8610e61e1a09f966ecb11272936f3618b7d25",
+    "audit/BASELINE.md": "ddc00c8ea357ed7323e9c09f5a867edfaaf8b031eb0f4d7532b3575df0b2cae8",
+    "audit/BLOCKERS.md": "2757f2a90aff1e9f1becc15c53d1e219cc974715cf0d39a0d2c751b64995aa36",
+    "audit/CHANGELOG.md": "7777c1ef9f067ef9070af69e336a0902b2850efd95627eed6432df146a4a039a",
+    "audit/DECISIONS.md": "eb76e65eb198e69d5ac006b74f75c4eb65504cdb01bd628b22d5bb427ee5e668",
+    "audit/EXPERIMENTS.md": "d972fae0cfbc1f69f6a66e81932cd23a2955377ceeabfc2572357c2e621bf5d8",
+    "audit/FEATURE_MATRIX.md": "3fa265ed1a46b100b16ff693ebe3c3e1c0832cb3916ea006a9c9f185efb2cd68",
+    "audit/ORIGINALITY.md": "7a40a202e17d2111cda4c23391b3dfbcf0ee5ded63ccdb796f43555364eb1852",
+    "audit/README.md": "8693796283fce528f268b6f999fe37c6947d995638108364f048d8fc21a22aca",
+    "audit/REVIEW.md": "0a4fe35416411da949e122586a5e88185750e320959839e0158fbe6a6081e845",
+    "audit/RISK_REGISTER.md": "c4dbaa66f317dd39d61dd5d5b75518027ba2c062b4466ea1c045524355b4fd09",
+    "audit/ROADMAP.md": "d2bc509d3c4bf0f1dccae1885762084c647cd741399b9e101ce981a34f411d3e",
+    "audit/STATE.md": "fb71f705199e1bb7b76eff0cef3458b577192339ead3c1b5fdc9b76f21c87c63",
+    "audit/TASKS.md": "99581ba41ba5b2f4b94de1f00571ef4cd02b3c0aaa37fe51e25811c8f09d4890",
+    "audit/THIRD_PARTY_NOTICES.md": "00112330858acb91e9b0f05cea6bd8725f459af90a9c611933a7afc7662a8c08",
+    "cases/egfr-reference.zip": "73be1794c355cbe9ed05058d12cad4b877cc5cd62c2ffe82e209002f9b7bf232",
+    "cases/egfr-scaffold-rf.zip": "ca0e986cb20bf15860eea0cf15ab324f0c07206357ee8898c9d5472216589660",
+    "cases/gancao-t2d.zip": "fb932b6a657f28bc95340d895a9ecccc61d49d94be8f7e4e71a262ffd5ddde8a",
+    "history/pharm-lab.bundle": "04401690fb5f3c1cd37d0bcbb89d58d5125009dcc1ac704143e01ea6e284f738",
+    "history/studio.bundle": "4f30c8327a8e7e19ae3f97e7575dcadab089b69a232189a4af46c79caa0f6163",
+    "restore.py": "1df1c0691e9503b518cb10f30ed7ab85c768c669978b4b2c29089a16b033fbaf",
+    "web/assets/index-CbhFoQXh.css": "69c21b557baeec3f03b6b449d7817dfe5cc38fdf50b35874e60a8e7cacd5fa86",
+    "web/assets/index-DFYx-BIr.js": "2f81ce53cda5535cd1dd28c55891793aed3c525a0d0deff9fbd58c031afc40cc",
+    "web/index.html": "91489e4d54fcff2fd029e3fe4dd24e22eb665857ed5c9db7782372c274db35d9"
+  }
+}

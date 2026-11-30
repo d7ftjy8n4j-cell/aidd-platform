@@ -1,0 +1,22 @@
+{
+  "commit": "95eb8ecfe44af3749befd0f5b72b72dc8b17e910",
+  "files": {
+    "PHASE2.md": "6fae700edb40a3a194832e4d1b139126ae13c7793b47b4dfa163e5519b4dc5f1",
+    "START.md": "5df111b80348d7e0445a256848f1999119d10bd76ec5b529d5d4ade6fc9282dd",
+    "cases/egfr-reference.zip": "73be1794c355cbe9ed05058d12cad4b877cc5cd62c2ffe82e209002f9b7bf232",
+    "cases/egfr-scaffold-rf.zip": "ca0e986cb20bf15860eea0cf15ab324f0c07206357ee8898c9d5472216589660",
+    "cases/gancao-t2d.zip": "fb932b6a657f28bc95340d895a9ecccc61d49d94be8f7e4e71a262ffd5ddde8a",
+    "cases/network.zip": "b4121a0797dc6fad92d1827ba1a6d4851aec0c44a412fbb24a7ffea57c37572a",
+    "cases/redock.zip": "1c5e1c64cec44c4f474891d0ae3aaa46d7e6d3d8e1ced041dd055f42be895b3d",
+    "examples/cases.json": "b4c9186ef35008374eca08ebd47537509cdec3c965449656240ea0d0b1e6334b",
+    "examples/studio.sqlite": "b5f08083894732da65de283118d8de752d9f32487e2c4eedaff19b7e09e7084a",
+    "history/pharm-lab.bundle": "04401690fb5f3c1cd37d0bcbb89d58d5125009dcc1ac704143e01ea6e284f738",
+    "history/studio.bundle": "c0cf7dc9457d9a207eccab996ef6bd3590371d33fc5c7a5f085a1e21e9379066",
+    "restore.py": "60e7324f8c49e8bb96d36f720dd6ac52bb95cdecef0e405e82dcbd3276aaef8e",
+    "web/assets/3Dmol-aZpBXBrg.js": "e970cef88a41e4475800e7c811ca4bc4ea233fe8b182596ca6ef4167897c4310",
+    "web/assets/ScienceViews-Ct47lxoF.js": "85bd4729a2c60a21034acc3b3cf210d1803c82c3c0938cea393a548923faaf2e",
+    "web/assets/index-BNINN3gQ.js": "7999f724561a618579950f44652aaf1472a423f66482589d95f22cd5233fad0b",
+    "web/assets/index-CCC7sAwD.css": "5552a8cc573d74786e8aab63bc64eebcd268e59c304325c125bf42f5f6f87027",
+    "web/index.html": "b78d22b66496af3bb8ab13768f718fc86db54b0cc50f730e17772b9fa9e718aa"
+  }
+}
