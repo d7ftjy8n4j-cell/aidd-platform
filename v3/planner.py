@@ -1,0 +1,89 @@
+"""A single tool permission: propose a reviewable plan, with no execution authority."""
+
+import json
+import os
+from typing import Literal
+from datetime import datetime, timezone
+
+import requests
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+
+class Plan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    route: Literal["herb_disease", "target", "egfr_rf", "unsupported"]
+    rationale: str = Field(min_length=1, max_length=600)
+
+
+def propose(question: str) -> dict:
+    url = os.getenv("YCG_LLM_BASE_URL", "http://127.0.0.1:18081/v1").rstrip("/")
+    token = os.getenv("YCG_LLM_API_KEY")
+    model = os.getenv("YCG_LLM_MODEL", "local")
+    schema = Plan.model_json_schema()
+    tool = {
+        "name": "propose_plan",
+        "description": "Select a supported study or abstain. No task can run until reviewed.",
+        "parameters": schema,
+    }
+    instruction = (
+        "Select a route using propose_plan. For licorice (甘草) plus type 2 diabetes (糖尿病) choose herb_disease. "
+        "For the archived human EGFR reference compound alone choose target. For training or validating an EGFR random forest choose egfr_rf. Otherwise choose unsupported. "
+        "Write a short reason. Only propose the plan."
+    )
+    body = {
+        "model": model,
+        "tools": [{"type": "function", "function": tool}],
+        "tool_choice": {"type": "function", "function": {"name": "propose_plan"}},
+        "messages": [
+            {"role": "system", "content": instruction},
+            {"role": "user", "content": question},
+        ],
+        "temperature": 0,
+        "max_tokens": 240,
+        "stream": False,
+    }
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    try:
+        resp = requests.post(
+            url + "/chat/completions", json=body, headers=headers, timeout=(5, 60)
+        )
+        resp.raise_for_status()
+        raw = resp.json()
+        calls = raw["choices"][0]["message"]["tool_calls"]
+        if (
+            len(calls) != 1
+            or calls[0]["type"] != "function"
+            or calls[0]["function"]["name"] != "propose_plan"
+        ):
+            raise ValueError("模型返回了工具注册表以外的请求")
+        plan = Plan.model_validate_json(calls[0]["function"]["arguments"])
+    except (
+        requests.RequestException,
+        KeyError,
+        IndexError,
+        TypeError,
+        ValueError,
+        ValidationError,
+    ) as exc:
+        raise RuntimeError(
+            f"研究计划未生成，请核对模型服务与工具调用支持 ({type(exc).__name__})"
+        ) from exc
+    return {
+        "plan": plan.model_dump(),
+        "call": calls[0],
+        "model": raw.get("model", model),
+        "provider_id": raw.get("id"),
+        "usage": raw.get("usage"),
+        "request": body,
+        "generated_utc": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def route_issue(question: str, plan: dict) -> str | None:
+    """Reject a plan that silently drops an explicitly named herb/disease intersection."""
+    q = question.casefold()
+    herb = "甘草" in q or "licorice" in q or "liquorice" in q
+    disease = "糖尿病" in q or "diabetes" in q
+    if herb and disease and plan["route"] in {"target", "egfr_rf"}:
+        return "问题同时指定了甘草与糖尿病。当前路线跳过了两者的交集分析，请修改路线，或另建一个仅研究 EGFR 的项目。"
+    return None

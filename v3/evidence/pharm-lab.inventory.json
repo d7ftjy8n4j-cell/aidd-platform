@@ -1,0 +1,610 @@
+[
+ {
+  "path": ".gitattributes",
+  "bytes": 66
+ },
+ {
+  "path": ".github/workflows/research-checks.yml",
+  "bytes": 769,
+  "lines": 24,
+  "outline": []
+ },
+ {
+  "path": ".streamlit/config.toml",
+  "bytes": 171,
+  "lines": 9,
+  "outline": []
+ },
+ {
+  "path": "README.md",
+  "bytes": 15549,
+  "lines": 121,
+  "outline": [
+   "# 网络药理学实验室",
+   "## 科研模式",
+   "## 教学模式",
+   "## 教学模式九步实验",
+   "## 教学数据与结果解释",
+   "## 代码入口",
+   "## 上游实现对照"
+  ]
+ },
+ {
+  "path": "app.py",
+  "bytes": 763,
+  "symbols": [],
+  "ui_lines": [
+   1,
+   15
+  ],
+  "imports": [
+   "lab.workflow",
+   "streamlit"
+  ]
+ },
+ {
+  "path": "data/disease_catalogue.csv",
+  "bytes": 3842,
+  "columns": [
+   "doid_id",
+   "doid_name"
+  ],
+  "rows": 134
+ },
+ {
+  "path": "data/seed.sql",
+  "bytes": 3627,
+  "lines": 55,
+  "outline": []
+ },
+ {
+  "path": "data/teaching.sqlite3",
+  "bytes": 69632,
+  "tables": [
+   [
+    "compound"
+   ],
+   [
+    "herb_compound"
+   ],
+   [
+    "reference_ligand"
+   ],
+   [
+    "ref_target"
+   ],
+   [
+    "disease_target"
+   ],
+   [
+    "ppi"
+   ],
+   [
+    "term"
+   ],
+   [
+    "annotation"
+   ]
+  ]
+ },
+ {
+  "path": "lab/__init__.py",
+  "bytes": 0,
+  "symbols": [],
+  "ui_lines": [],
+  "imports": []
+ },
+ {
+  "path": "lab/analysis.py",
+  "bytes": 3810,
+  "symbols": [
+   "predict:7",
+   "overlap:21",
+   "compound_network:26",
+   "ppi_graph:42",
+   "rank_nodes:51",
+   "enrichment:61"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "networkx",
+   "pandas",
+   "scipy.stats"
+  ]
+ },
+ {
+  "path": "lab/charts.py",
+  "bytes": 2242,
+  "symbols": [
+   "venn_png:15",
+   "network_html:26",
+   "bubbles:43"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "io",
+   "jinja2",
+   "matplotlib.figure",
+   "matplotlib_venn",
+   "numpy",
+   "pathlib",
+   "plotly.express",
+   "pyvis.network",
+   "threading"
+  ]
+ },
+ {
+  "path": "lab/compare.py",
+  "bytes": 4107,
+  "symbols": [
+   "read_previous:8",
+   "evidence:23",
+   "differences:43",
+   "render:53",
+   "add:25",
+   "read:10"
+  ],
+  "ui_lines": [
+   54
+  ],
+  "imports": [
+   "io",
+   "json",
+   "pandas",
+   "streamlit",
+   "zipfile"
+  ]
+ },
+ {
+  "path": "lab/data.py",
+  "bytes": 1571,
+  "symbols": [
+   "_query:13",
+   "query:18",
+   "catalogue:22",
+   "components:28",
+   "reference_targets:36",
+   "disease_targets:40",
+   "ppi_evidence:44",
+   "annotations:48"
+  ],
+  "ui_lines": [
+   7,
+   12
+  ],
+  "imports": [
+   "contextlib",
+   "pandas",
+   "pathlib",
+   "sqlite3",
+   "streamlit"
+  ]
+ },
+ {
+  "path": "lab/docking.py",
+  "bytes": 1965,
+  "symbols": [
+   "batch_jobs:10",
+   "bundle:17"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "io",
+   "itertools",
+   "json",
+   "pandas",
+   "zipfile"
+  ]
+ },
+ {
+  "path": "lab/network.html",
+  "bytes": 570,
+  "lines": 11,
+  "outline": []
+ },
+ {
+  "path": "lab/providers.py",
+  "bytes": 4751,
+  "symbols": [
+   "huangqi_components:22",
+   "ot_rows:44",
+   "contents:27"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "json",
+   "pandas",
+   "re",
+   "xml.etree"
+  ]
+ },
+ {
+  "path": "lab/research.py",
+  "bytes": 9695,
+  "symbols": [
+   "fetch:24",
+   "source:42",
+   "components:52",
+   "human_proteins:67",
+   "drug_evidence:77",
+   "disease_evidence:111",
+   "string_network:139",
+   "annotations:183",
+   "resolve:128"
+  ],
+  "ui_lines": [
+   10,
+   23
+  ],
+  "imports": [
+   "datetime",
+   "hashlib",
+   "io",
+   "json",
+   "lab",
+   "pandas",
+   "re",
+   "requests",
+   "streamlit"
+  ]
+ },
+ {
+  "path": "lab/structure_picker.py",
+  "bytes": 4473,
+  "symbols": [
+   "_attempt:8",
+   "choose:17",
+   "protein_label:42"
+  ],
+  "ui_lines": [
+   3
+  ],
+  "imports": [
+   "lab",
+   "requests",
+   "streamlit"
+  ]
+ },
+ {
+  "path": "lab/structure_sources.py",
+  "bytes": 7089,
+  "symbols": [
+   "json_get:31",
+   "receptor_choices:40",
+   "ligand_choices:85",
+   "download:100",
+   "receptor_file:114",
+   "ligand_file:125",
+   "nearby_ligands:134",
+   "term:45"
+  ],
+  "ui_lines": [
+   12,
+   39,
+   84,
+   113,
+   124
+  ],
+  "imports": [
+   "collections",
+   "datetime",
+   "hashlib",
+   "json",
+   "lab.vina_worker",
+   "numpy",
+   "re",
+   "requests",
+   "scipy.spatial",
+   "streamlit",
+   "urllib.parse"
+  ]
+ },
+ {
+  "path": "lab/vina_view.py",
+  "bytes": 5626,
+  "symbols": [
+   "render:8",
+   "docking_form:59",
+   "status:26"
+  ],
+  "ui_lines": [
+   3
+  ],
+  "imports": [
+   "hashlib",
+   "lab",
+   "pandas",
+   "plotly.graph_objects",
+   "streamlit"
+  ]
+ },
+ {
+  "path": "lab/vina_worker.py",
+  "bytes": 7376,
+  "symbols": [
+   "submit:20",
+   "capture:32",
+   "read_poses:44",
+   "coordinates:59",
+   "run:70"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "concurrent.futures",
+   "datetime",
+   "hashlib",
+   "io",
+   "json",
+   "math",
+   "pathlib",
+   "shutil",
+   "subprocess",
+   "tempfile",
+   "threading",
+   "zipfile"
+  ]
+ },
+ {
+  "path": "lab/workflow.py",
+  "bytes": 2506,
+  "symbols": [
+   "path:10",
+   "begin:14",
+   "finish:27",
+   "table:34",
+   "from_public_source:41",
+   "is_research:64"
+  ],
+  "ui_lines": [
+   1,
+   18
+  ],
+  "imports": [
+   "lab.research",
+   "requests",
+   "streamlit"
+  ]
+ },
+ {
+  "path": "packages.txt",
+  "bytes": 24,
+  "lines": 2,
+  "outline": []
+ },
+ {
+  "path": "pages/case.py",
+  "bytes": 4281,
+  "symbols": [],
+  "ui_lines": [
+   4
+  ],
+  "imports": [
+   "lab",
+   "lab.workflow",
+   "pandas",
+   "pathlib",
+   "re",
+   "streamlit"
+  ]
+ },
+ {
+  "path": "pages/compounds.py",
+  "bytes": 807,
+  "symbols": [],
+  "ui_lines": [
+   1
+  ],
+  "imports": [
+   "lab",
+   "lab.workflow",
+   "streamlit"
+  ]
+ },
+ {
+  "path": "pages/disease.py",
+  "bytes": 1228,
+  "symbols": [],
+  "ui_lines": [
+   1
+  ],
+  "imports": [
+   "lab",
+   "lab.workflow",
+   "streamlit"
+  ]
+ },
+ {
+  "path": "pages/docking.py",
+  "bytes": 3165,
+  "symbols": [],
+  "ui_lines": [
+   2
+  ],
+  "imports": [
+   "importlib.metadata",
+   "lab",
+   "lab.analysis",
+   "lab.docking",
+   "lab.workflow",
+   "pandas",
+   "streamlit"
+  ]
+ },
+ {
+  "path": "pages/drug.py",
+  "bytes": 1336,
+  "symbols": [],
+  "ui_lines": [
+   1
+  ],
+  "imports": [
+   "lab",
+   "lab.workflow",
+   "streamlit"
+  ]
+ },
+ {
+  "path": "pages/enrichment.py",
+  "bytes": 2069,
+  "symbols": [],
+  "ui_lines": [
+   1
+  ],
+  "imports": [
+   "lab",
+   "lab.workflow",
+   "streamlit"
+  ]
+ },
+ {
+  "path": "pages/overlap.py",
+  "bytes": 822,
+  "symbols": [],
+  "ui_lines": [
+   2
+  ],
+  "imports": [
+   "lab",
+   "lab.workflow",
+   "pandas",
+   "streamlit"
+  ]
+ },
+ {
+  "path": "pages/ppi.py",
+  "bytes": 1554,
+  "symbols": [],
+  "ui_lines": [
+   1,
+   2
+  ],
+  "imports": [
+   "lab",
+   "lab.workflow",
+   "streamlit",
+   "streamlit.components.v1"
+  ]
+ },
+ {
+  "path": "pages/ranking.py",
+  "bytes": 668,
+  "symbols": [],
+  "ui_lines": [
+   1
+  ],
+  "imports": [
+   "lab",
+   "lab.workflow",
+   "streamlit"
+  ]
+ },
+ {
+  "path": "replay.py",
+  "bytes": 2670,
+  "symbols": [
+   "verify:12"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "argparse",
+   "hashlib",
+   "io",
+   "json",
+   "lab",
+   "pandas",
+   "zipfile"
+  ]
+ },
+ {
+  "path": "requirements.txt",
+  "bytes": 155,
+  "lines": 9,
+  "outline": []
+ },
+ {
+  "path": "tests/test_extended.py",
+  "bytes": 6010,
+  "symbols": [
+   "ProviderTests:12",
+   "WorkerTests:49",
+   "PageTests:91",
+   "test_paper_table_only:13",
+   "test_paginated_scopes_and_empty_page:19",
+   "test_added_gene_and_changed_provenance:38",
+   "test_real_executable_and_reproducible_archive:51",
+   "test_prepare_uploaded_pdb_and_sdf:70",
+   "test_new_project_controls_and_docking_form:92",
+   "source:21",
+   "atom:54"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "hashlib",
+   "io",
+   "json",
+   "lab",
+   "pandas",
+   "shutil",
+   "streamlit.testing.v1",
+   "unittest",
+   "zipfile"
+  ]
+ },
+ {
+  "path": "tests/test_public_contract.py",
+  "bytes": 2766,
+  "symbols": [
+   "PublicSourceTests:10",
+   "test_huangqi_and_opentargets:11",
+   "test_structure_databases_and_worker:32"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "lab",
+   "os",
+   "pandas",
+   "shutil",
+   "unittest",
+   "unittest.mock"
+  ]
+ },
+ {
+  "path": "tests/test_research.py",
+  "bytes": 2102,
+  "symbols": [
+   "ResearchTests:7",
+   "test_unique_human_symbols_and_evidence_filter:8",
+   "test_background_and_zero_hits_in_bh_family:21",
+   "test_empty_network_and_offline_failure:31"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "lab",
+   "pandas",
+   "unittest",
+   "unittest.mock"
+  ]
+ },
+ {
+  "path": "tests/test_structure_lookup.py",
+  "bytes": 3285,
+  "symbols": [
+   "PickerTests:9",
+   "test_wrong_species_and_uniprot_are_excluded:10",
+   "test_online_selection_to_job:23",
+   "entity:12",
+   "widget:35"
+  ],
+  "ui_lines": [
+   26,
+   28
+  ],
+  "imports": [
+   "concurrent.futures",
+   "lab",
+   "streamlit.testing.v1",
+   "unittest",
+   "unittest.mock"
+  ]
+ }
+]

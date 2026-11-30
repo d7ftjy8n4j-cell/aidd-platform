@@ -1,0 +1,6 @@
+project 5042dc4f76ed4d1f99d0737e0f2e3835 proposal {'route': 'egfr_rf', 'rationale': '工程验收按所选案例检查跨库标识、原始数据及离线复算。'}
+e95160196ee94377bf80c8801d36573c queued 等待科研 Worker
+e95160196ee94377bf80c8801d36573c running 核查人类靶点与记录的结构身份
+e95160196ee94377bf80c8801d36573c running 按骨架划分并训练 EGFR 专属模型
+e95160196ee94377bf80c8801d36573c running 归档并核对离线复算
+e95160196ee94377bf80c8801d36573c complete 复算通过

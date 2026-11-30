@@ -1,0 +1,9 @@
+47e5e87ccc0d30322e8b94cc088722a959ebbbac aaa649a60404c62796765cd68ab642c69df15e64 1183fd2b88a3cdb3ca224751e84c5d875e014321 2026-11-30T02:16:46+08:00 Merge pull request #3 from d7ftjy8n4j-cell/research/structure-database-integration
+1183fd2b88a3cdb3ca224751e84c5d875e014321 24808d5dfeba0a01cace213938f91b65c40259c2 2026-11-29T20:46:24+08:00 Connect docking form to verified RCSB and PubChem structures
+aaa649a60404c62796765cd68ab642c69df15e64 a808b8a4032a0c6b2675e489b31ed53f3f9aca84 24808d5dfeba0a01cace213938f91b65c40259c2 2026-11-29T20:46:07+08:00 Merge pull request #2 from d7ftjy8n4j-cell/research/extended-sources-and-docking
+24808d5dfeba0a01cace213938f91b65c40259c2 09ea0a1a5a25e37284b800c45b977d19500497f7 2026-11-29T20:26:49+08:00 Exercise native PDB and 3D SDF preparation before Vina docking
+09ea0a1a5a25e37284b800c45b977d19500497f7 641ef969f8c980e0eb1b6698fad4b4c17ff6ca3e 2026-11-29T20:24:21+08:00 Check live evidence contracts, offline reuse and research UI
+641ef969f8c980e0eb1b6698fad4b4c17ff6ca3e a808b8a4032a0c6b2675e489b31ed53f3f9aca84 2026-11-29T20:22:15+08:00 Extend research evidence, compare snapshots and run background Vina jobs
+a808b8a4032a0c6b2675e489b31ed53f3f9aca84 ec9efc39d176bad81481189a4de899a21c1b5c43 b3c7af4eebd2367aaae3bfde9c11b9b59cf87718 2026-11-29T17:40:18+08:00 Merge pull request #1 from d7ftjy8n4j-cell/research/public-human-workflow
+b3c7af4eebd2367aaae3bfde9c11b9b59cf87718 ec9efc39d176bad81481189a4de899a21c1b5c43 2026-11-29T17:37:36+08:00 Add reproducible human network pharmacology research workflow
+ec9efc39d176bad81481189a4de899a21c1b5c43  2026-11-29T17:07:01+08:00 Initial commit

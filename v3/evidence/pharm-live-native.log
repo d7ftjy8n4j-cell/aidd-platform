@@ -1,0 +1,19 @@
+2026-11-30 02:25:55.664 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+test_huangqi_and_opentargets (test_public_contract.PublicSourceTests.test_huangqi_and_opentargets) ... 2026-11-30 02:25:55.665 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+ok
+test_structure_databases_and_worker (test_public_contract.PublicSourceTests.test_structure_databases_and_worker) ... 2026-11-30 02:27:02.172 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+2026-11-30 02:27:02.173 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+2026-11-30 02:27:02.173 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+2026-11-30 02:27:02.173 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+2026-11-30 02:27:02.173 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+2026-11-30 02:27:08.294 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+2026-11-30 02:27:15.024 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+2026-11-30 02:27:18.834 WARNING streamlit.runtime.caching.cache_data_api: No runtime found, using MemoryCacheStorageManager
+ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 105.076s
+
+OK
+Huangqi compounds: 19 mapped drug genes: 156 disease genes: 15 OT release: 26.09
+Online 5AUW + CID 5280343 to Vina: 9 poses
