@@ -207,3 +207,44 @@ jobs:
           assert (m["negative"], m["fp"], m["tn"]) == (31,31,0)
           assert round(100*group["domain_coverage"],1) == 10.3
           PY
+
+  integration-receipt:
+    name: Record V3 integration
+    needs: [test, v3]
+    if: github.event_name == 'push' && github.repository == 'd7ftjy8n4j-cell/aidd-platform' && github.ref == 'refs/heads/master' && github.event.before == '6ca5af35ab3ad45343455cffde02f8dffe637e75'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Verify the approved merge, assets and stable backup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base=6ca5af35ab3ad45343455cffde02f8dffe637e75
+          head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/5" --jq .head.sha)
+          test "$(gh api "repos/$GITHUB_REPOSITORY/pulls/5" --jq .merge_commit_sha)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P "$GITHUB_SHA")" = "$base $head"
+          test "$(git ls-remote origin refs/heads/backup/pre-v3-master-6ca5af3 | cut -f1)" = "$base"
+          git merge-base --is-ancestor e279db645d717b180f9e9cebd0c07733e134b279 "$head"
+          git diff --exit-code "$head" "$GITHUB_SHA"
+          git diff --exit-code "$base" "$GITHUB_SHA" -- . ':(exclude)v3/**' ':(exclude)utils/__init__.py' ':(exclude).github/workflows/ci.yml'
+          test "$(git rev-parse "$GITHUB_SHA:v3/requirements.txt")" = c4c2ee01cef2a728ff4c0a1f87c07ce558b453fa
+          tag=v3.0-integration.1
+          existing=$(git ls-remote origin "refs/tags/$tag" | cut -f1)
+          if [[ -n "$existing" ]]; then
+            test "$existing" = "$GITHUB_SHA"
+          else
+            git push origin "$GITHUB_SHA:refs/tags/$tag"
+          fi
+          {
+            echo "Integration $tag"
+            echo "Merge $GITHUB_SHA"
+            echo "Tree $(git rev-parse "$GITHUB_SHA^{tree}")"
+            echo "First parent $base"
+            echo "Second parent $head"
+          } | tee -a "$GITHUB_STEP_SUMMARY"

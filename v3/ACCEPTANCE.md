@@ -1,5 +1,31 @@
 # P0 验收台账
 
+## V3.0 阶段性集成
+
+[双环境预合并 CI](https://github.com/d7ftjy8n4j-cell/aidd-platform/actions/runs/46440362547) 已完成 Ubuntu 上 Python 3.11 的 76 项旧版测试与 Streamlit 健康检查，以及 Python 3.12 的 34 项 V3 测试、固定 Pharm-Lab 校验、React 构建、FastAPI 和 Worker 检查。25 项来源复算得到的三份输出逐字节一致；托管运行环境指纹与原归档不同。12 项直接依赖按固定版本安装，连同实际传递依赖完成 `pip check`、许可证记录和严格已知漏洞扫描。此次扫描报告零条已知漏洞。完整安装记录、解析版本、许可清单及扫描报告见该次运行的 `v3-dependency-audit` 附件。
+
+科研门禁仍为未通过。独立压力组 ROC-AUC 0.7228、平衡准确率 0.5000、特异度 0、31 个阴性全部误判，适用域覆盖率 10.3%。[完整外部核验](PHASE4.md)
+
+**直接依赖许可核对**
+
+| 发行版 | 发布者声明的项目许可 |
+|---|---|
+| [fastapi 0.141.1](https://pypi.org/project/fastapi/0.141.1/) | MIT |
+| [uvicorn 0.52.1](https://pypi.org/project/uvicorn/0.52.1/) | BSD-3-Clause |
+| [pydantic 2.13.4](https://pypi.org/project/pydantic/2.13.4/) | MIT |
+| [httpx 0.28.1](https://pypi.org/project/httpx/0.28.1/) | BSD-3-Clause |
+| [numpy 2.5.5](https://pypi.org/project/numpy/2.5.5/) | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 |
+| [pandas 2.3.3](https://pypi.org/project/pandas/2.3.3/) | BSD-3-Clause |
+| [scipy 1.18.1](https://pypi.org/project/scipy/1.18.1/) | BSD（另见 wheel 随附条款） |
+| [networkx 3.7](https://pypi.org/project/networkx/3.7/) | BSD-3-Clause |
+| [rdkit 2026.9.2](https://pypi.org/project/rdkit/2026.9.2/) | BSD-3-Clause |
+| [requests 2.34.2](https://pypi.org/project/requests/2.34.2/) | Apache-2.0 |
+| [filelock 4.3.2](https://pypi.org/project/filelock/4.3.2/) | MIT |
+| [scikit-learn 1.8.0](https://pypi.org/project/scikit-learn/1.8.0/) | BSD-3-Clause |
+
+上表记录项目许可。安装包附带组件及版权声明以归档的安装清单、wheel 内许可证文件为准。若交付二进制，应一并保留适用的许可证和通知。科学数据库的授权范围仍由各自的数据来源决定。
+
+
 首个 P0 工作站已获总工程师验收。第二阶段的当前状态、实际结果和剩余门禁见 [PHASE2.md](PHASE2.md)。以下保留首轮记录。
 
 “通过”限于下列证据所述输入和运行模式。首轮交付覆盖三条本地研究路线。全部 P0 尚未验收。
