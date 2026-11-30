@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/workspace/scratch/9f7606fc21fe/ycg-v3/v3/demo.py", line 54, in <module>
+    demo(args.route,args.method,args.output,args.base)
+  File "/workspace/scratch/9f7606fc21fe/ycg-v3/v3/demo.py", line 19, in demo
+    response.raise_for_status()
+  File "/workspace/scratch/9f7606fc21fe/.venvv3/lib/python3.12/site-packages/requests/models.py", line 1167, in raise_for_status
+    raise HTTPError(http_error_msg, response=self)
+requests.exceptions.HTTPError: 503 Server Error: Service Unavailable for url: http://127.0.0.1:8000/api/projects

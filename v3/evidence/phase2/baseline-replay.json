@@ -1,0 +1,45 @@
+[
+  {
+    "file": "egfr-reference.zip",
+    "project": "24f95a02aaab40c9949f088529ce5cd1",
+    "task": "93ebd434bfc74261b0f82bd3115cc14d",
+    "matched_outputs": [
+      "handoff.json",
+      "reference.json",
+      "report.md",
+      "summary.json"
+    ],
+    "sources": 4,
+    "same_environment": false
+  },
+  {
+    "file": "egfr-scaffold-rf.zip",
+    "project": "5042dc4f76ed4d1f99d0737e0f2e3835",
+    "task": "e95160196ee94377bf80c8801d36573c",
+    "matched_outputs": [
+      "model.json",
+      "report.md",
+      "summary.json",
+      "tables/model_membership.csv"
+    ],
+    "sources": 3,
+    "same_environment": false
+  },
+  {
+    "file": "gancao-t2d.zip",
+    "project": "073418c8dd41460599ef07356b142595",
+    "task": "13abb5251e00498f9c6d4b7a8207b402",
+    "matched_outputs": [
+      "handoff.json",
+      "reference.json",
+      "report.md",
+      "summary.json",
+      "tables/components.csv",
+      "tables/disease_mapping.csv",
+      "tables/drug_mapping.csv",
+      "tables/intersection.csv"
+    ],
+    "sources": 8,
+    "same_environment": false
+  }
+]

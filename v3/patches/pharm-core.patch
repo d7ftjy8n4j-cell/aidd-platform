@@ -1,0 +1,75 @@
+From f77108b558713c62c1fa42f6bd9219abd6098232 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 30 Nov 2026 02:27:02 +0800
+Subject: [PATCH] Separate research data access from Streamlit caching
+
+---
+ lab/research.py | 4 +---
+ lab/workflow.py | 8 +++++---
+ 2 files changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/lab/research.py b/lab/research.py
+index 4a875cc..6157dcc 100644
+--- a/lab/research.py
++++ b/lab/research.py
+@@ -7,7 +7,6 @@ from lab import providers
+ 
+ import pandas as pd
+ import requests
+-import streamlit as st
+ 
+ HERBS = {"甘草": "gancao", "人参": "Renshen", "白术": "Baizhu", "桔梗": "Jiegeng",
+          "莲子心": "Lianzixin", "山药": "Shanyao", "砂仁": "Sharen", "薏苡仁": "Yiyiren",
+@@ -20,7 +19,6 @@ STRING = "https://version-12-0.string-db.org/api/json/"
+ LIBRARIES = {"GO": "GO_Biological_Process_2023", "KEGG": "KEGG_2021_Human"}
+ 
+ 
+-@st.cache_data(ttl=86400, max_entries=100, show_spinner=False)
+ def fetch(url, params=None):
+     # STRING accepts GET and POST. Keep a large identifier set in one request to
+     # preserve between-group edges without exceeding a typical GET URL length.
+@@ -45,7 +43,7 @@ def source(r, name, url, params=None):
+     if name not in sources:
+         if r.get("offline"):
+             raise ValueError(f"快照缺少 {name}")
+-        sources[name] = fetch(url, params)
++        sources[name] = r.get("fetcher", fetch)(url, params)
+     return sources[name][0]
+ 
+ 
+diff --git a/lab/workflow.py b/lab/workflow.py
+index e819923..db14fa0 100644
+--- a/lab/workflow.py
++++ b/lab/workflow.py
+@@ -1,4 +1,7 @@
+ import streamlit as st
++from lab.research import fetch
++
++cached_fetch = st.cache_data(ttl=86400, max_entries=100, show_spinner=False)(fetch)
+ 
+ STEPS = [
+     ("case", "数据准备"), ("compounds", "活性成分筛选"), ("drug", "成分靶点证据"),
+@@ -41,10 +44,9 @@ def table(title, frame, filename):
+ def from_public_source(loader, results, *args):
+     """Commit new snapshots only after the provider successfully parses them."""
+     from requests import RequestException
+-    from lab.research import fetch
+ 
+     existing = results.get("sources", {})
+-    staged = {**results, "sources": existing.copy()}
++    staged = {**results, "sources": existing.copy(), "fetcher": cached_fetch}
+     try:
+         with st.spinner("正在读取并核对科研数据…"):
+             value = loader(staged, *args)
+@@ -53,7 +55,7 @@ def from_public_source(loader, results, *args):
+         # inputs must remain byte-for-byte consistent with their derived tables.
+         for name in staged["sources"].keys() - existing.keys():
+             _, meta = staged["sources"][name]
+-            fetch.clear(meta["url"], meta["params"] or None)
++            cached_fetch.clear(meta["url"], meta["params"] or None)
+         st.error(f"科研数据读取失败。详情：{exc}")
+         st.button("重试")
+         st.stop()
+-- 
+2.56.1
+

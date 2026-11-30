@@ -1,0 +1,339 @@
+[
+ {
+  "name": "annotated-doc",
+  "version": "0.0.7",
+  "license": "MIT",
+  "license_files": [
+   "annotated_doc-0.0.7.dist-info/licenses/LICENSE"
+  ]
+ },
+ {
+  "name": "annotated-types",
+  "version": "0.8.0",
+  "license": "MIT",
+  "license_files": [
+   "annotated_types-0.8.0.dist-info/licenses/LICENSE"
+  ]
+ },
+ {
+  "name": "anyio",
+  "version": "4.16.0",
+  "license": "MIT",
+  "license_files": [
+   "anyio-4.16.0.dist-info/licenses/LICENSE"
+  ]
+ },
+ {
+  "name": "certifi",
+  "version": "2026.11.20",
+  "license": "MPL-2.0",
+  "license_files": [
+   "certifi-2026.11.20.dist-info/licenses/LICENSE"
+  ]
+ },
+ {
+  "name": "charset-normalizer",
+  "version": "3.5.3",
+  "license": "MIT",
+  "license_files": [
+   "charset_normalizer-3.5.3.dist-info/licenses/LICENSE"
+  ]
+ },
+ {
+  "name": "click",
+  "version": "8.5.1",
+  "license": "BSD-3-Clause",
+  "license_files": [
+   "click-8.5.1.dist-info/licenses/LICENSE.txt"
+  ]
+ },
+ {
+  "name": "cloudpickle",
+  "version": "3.1.3",
+  "license": "BSD-3-Clause",
+  "license_files": [
+   "cloudpickle-3.1.3.dist-info/licenses/LICENSE"
+  ]
+ },
+ {
+  "name": "fastapi",
+  "version": "0.141.1",
+  "license": "MIT",
+  "license_files": [
+   "fastapi-0.141.1.dist-info/licenses/LICENSE"
+  ]
+ },
+ {
+  "name": "filelock",
+  "version": "4.3.2",
+  "license": "MIT",
+  "license_files": [
+   "filelock-4.3.2.dist-info/licenses/LICENSE"
+  ]
+ },
+ {
+  "name": "h11",
+  "version": "0.16.0",
+  "license": "MIT",
+  "license_files": [
+   "h11-0.16.0.dist-info/licenses/LICENSE.txt"
+  ]
+ },
+ {
+  "name": "httpcore",
+  "version": "1.0.9",
+  "license": "BSD-3-Clause",
+  "license_files": [
+   "httpcore-1.0.9.dist-info/licenses/LICENSE.md"
+  ]
+ },
+ {
+  "name": "httpx",
+  "version": "0.28.1",
+  "license": "BSD-3-Clause",
+  "license_files": [
+   "httpx-0.28.1.dist-info/licenses/LICENSE.md"
+  ]
+ },
+ {
+  "name": "idna",
+  "version": "3.20",
+  "license": "BSD-3-Clause",
+  "license_files": [
+   "idna-3.20.dist-info/licenses/LICENSE.md"
+  ]
+ },
+ {
+  "name": "iniconfig",
+  "version": "2.3.1",
+  "license": "MIT",
+  "license_files": [
+   "iniconfig-2.3.1.dist-info/licenses/LICENSE"
+  ]
+ },
+ {
+  "name": "joblib",
+  "version": "1.6.0",
+  "license": "BSD-3-Clause",
+  "license_files": [
+   "joblib-1.6.0.dist-info/licenses/LICENSE.txt"
+  ]
+ },
+ {
+  "name": "networkx",
+  "version": "3.7",
+  "license": "BSD-3-Clause",
+  "license_files": [
+   "networkx-3.7.dist-info/licenses/LICENSE.txt"
+  ]
+ },
+ {
+  "name": "numpy",
+  "version": "2.5.5",
+  "license": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
+  "license_files": [
+   "numpy-2.5.5.dist-info/licenses/LICENSE.txt",
+   "numpy-2.5.5.dist-info/licenses/numpy/_core/include/numpy/libdivide/LICENSE.txt",
+   "numpy-2.5.5.dist-info/licenses/numpy/_core/src/common/pythoncapi-compat/COPYING",
+   "numpy-2.5.5.dist-info/licenses/numpy/_core/src/highway/LICENSE",
+   "numpy-2.5.5.dist-info/licenses/numpy/_core/src/multiarray/dragon4_LICENSE.txt",
+   "numpy-2.5.5.dist-info/licenses/numpy/_core/src/npysort/x86-simd-sort/LICENSE.md",
+   "numpy-2.5.5.dist-info/licenses/numpy/_core/src/umath/svml/LICENSE",
+   "numpy-2.5.5.dist-info/licenses/numpy/fft/pocketfft/LICENSE.md",
+   "numpy-2.5.5.dist-info/licenses/numpy/linalg/lapack_lite/LICENSE.txt",
+   "numpy-2.5.5.dist-info/licenses/numpy/ma/LICENSE",
+   "numpy-2.5.5.dist-info/licenses/numpy/random/LICENSE.md",
+   "numpy-2.5.5.dist-info/licenses/numpy/random/src/distributions/LICENSE.md",
+   "numpy-2.5.5.dist-info/licenses/numpy/random/src/mt19937/LICENSE.md",
+   "numpy-2.5.5.dist-info/licenses/numpy/random/src/pcg64/LICENSE.md",
+   "numpy-2.5.5.dist-info/licenses/numpy/random/src/philox/LICENSE.md",
+   "numpy-2.5.5.dist-info/licenses/numpy/random/src/sfc64/LICENSE.md",
+   "numpy-2.5.5.dist-info/licenses/numpy/random/src/splitmix64/LICENSE.md",
+   "numpy/_core/include/numpy/random/LICENSE.txt",
+   "numpy/ma/LICENSE",
+   "numpy/random/LICENSE.md"
+  ]
+ },
+ {
+  "name": "packaging",
+  "version": "26.4",
+  "license": "Apache-2.0 OR BSD-2-Clause",
+  "license_files": [
+   "packaging-26.4.dist-info/licenses/LICENSE",
+   "packaging-26.4.dist-info/licenses/LICENSE.APACHE",
+   "packaging-26.4.dist-info/licenses/LICENSE.BSD"
+  ]
+ },
+ {
+  "name": "pandas",
+  "version": "2.3.3",
+  "license": "BSD 3-Clause License\n\n Copyright (c) 2008-2011, AQR Capital Management, LLC, Lambda Foundry, Inc. and PyData Development Team\n All rights reserved.\n\n Copyright (c) 2011-2023, Open source contributors.\n\n Redistribution and use in source and binary forms, with or without\n modification, are permitted provided that the following conditions are met:\n\n * Redistributions of source code must retain the above copyright notice, this\n   list of conditions and the following disclaimer.\n\n * Redistributions i",
+  "license_files": [
+   "pandas-2.3.3.dist-info/LICENSE"
+  ]
+ },
+ {
+  "name": "pillow",
+  "version": "13.0.0",
+  "license": "MIT-CMU",
+  "license_files": [
+   "pillow-13.0.0.dist-info/licenses/LICENSE"
+  ]
+ },
+ {
+  "name": "pluggy",
+  "version": "1.7.0",
+  "license": "MIT",
+  "license_files": [
+   "pluggy-1.7.0.dist-info/licenses/LICENSE"
+  ]
+ },
+ {
+  "name": "pydantic",
+  "version": "2.13.4",
+  "license": "MIT",
+  "license_files": [
+   "pydantic-2.13.4.dist-info/licenses/LICENSE"
+  ]
+ },
+ {
+  "name": "pydantic_core",
+  "version": "2.46.4",
+  "license": "MIT",
+  "license_files": [
+   "pydantic_core-2.46.4.dist-info/licenses/LICENSE"
+  ]
+ },
+ {
+  "name": "Pygments",
+  "version": "2.21.0",
+  "license": "BSD-2-Clause",
+  "license_files": [
+   "pygments-2.21.0.dist-info/licenses/LICENSE"
+  ]
+ },
+ {
+  "name": "pytest",
+  "version": "9.2.0",
+  "license": "MIT",
+  "license_files": [
+   "pytest-9.2.0.dist-info/licenses/LICENSE"
+  ]
+ },
+ {
+  "name": "python-dateutil",
+  "version": "4.0.0",
+  "license": "BSD-3-Clause",
+  "license_files": [
+   "python_dateutil-4.0.0.dist-info/licenses/LICENSE"
+  ]
+ },
+ {
+  "name": "pytz",
+  "version": "2026.6",
+  "license": "MIT",
+  "license_files": [
+   "pytz-2026.6.dist-info/LICENSE.txt"
+  ]
+ },
+ {
+  "name": "rdkit",
+  "version": "2026.9.2",
+  "license": "BSD-3-Clause",
+  "license_files": [
+   "rdkit-2026.9.2.dist-info/LICENSE.md",
+   "rdkit/Data/Fonts/amadeus_font_license.txt",
+   "rdkit/Data/Fonts/roboto_regular_license.txt",
+   "rdkit/Data/Fonts/telex_font_license.txt",
+   "rdkit/license.txt"
+  ]
+ },
+ {
+  "name": "requests",
+  "version": "2.34.2",
+  "license": "Apache-2.0",
+  "license_files": [
+   "requests-2.34.2.dist-info/licenses/LICENSE",
+   "requests-2.34.2.dist-info/licenses/NOTICE"
+  ]
+ },
+ {
+  "name": "scikit-learn",
+  "version": "1.8.0",
+  "license": "BSD-3-Clause",
+  "license_files": [
+   "scikit_learn-1.8.0.dist-info/licenses/COPYING",
+   "sklearn/externals/array_api_compat/LICENSE",
+   "sklearn/externals/array_api_extra/LICENSE"
+  ]
+ },
+ {
+  "name": "scipy",
+  "version": "1.18.1",
+  "license": "Copyright (c) 2001-2002 Enthought, Inc. 2003, SciPy Developers.\n All rights reserved.\n\n Redistribution and use in source and binary forms, with or without\n modification, are permitted provided that the following conditions\n are met:\n\n 1. Redistributions of source code must retain the above copyright\n    notice, this list of conditions and the following disclaimer.\n\n 2. Redistributions in binary form must reproduce the above\n    copyright notice, this list of conditions and the following\n    disc",
+  "license_files": [
+   "scipy-1.18.1.dist-info/LICENSE.txt",
+   "scipy/_lib/_uarray/LICENSE",
+   "scipy/fft/_duccfft/LICENSE.md",
+   "scipy/integrate/LICENSE_DOP",
+   "scipy/spatial/qhull_src/COPYING_QHULL.txt"
+  ]
+ },
+ {
+  "name": "starlette",
+  "version": "1.10.0",
+  "license": "BSD-3-Clause",
+  "license_files": [
+   "starlette-1.10.0.dist-info/licenses/LICENSE.md"
+  ]
+ },
+ {
+  "name": "threadpoolctl",
+  "version": "3.8.0",
+  "license": "BSD-3-Clause",
+  "license_files": [
+   "threadpoolctl-3.8.0.dist-info/licenses/LICENSE"
+  ]
+ },
+ {
+  "name": "typing-inspection",
+  "version": "0.4.5",
+  "license": "MIT",
+  "license_files": [
+   "typing_inspection-0.4.5.dist-info/licenses/LICENSE"
+  ]
+ },
+ {
+  "name": "typing_extensions",
+  "version": "4.16.0",
+  "license": "PSF-2.0",
+  "license_files": [
+   "typing_extensions-4.16.0.dist-info/licenses/LICENSE"
+  ]
+ },
+ {
+  "name": "tzdata",
+  "version": "2026.6",
+  "license": "Apache-2.0",
+  "license_files": [
+   "tzdata-2026.6.dist-info/licenses/LICENSE",
+   "tzdata-2026.6.dist-info/licenses/licenses/LICENSE_APACHE"
+  ]
+ },
+ {
+  "name": "urllib3",
+  "version": "2.8.0",
+  "license": "MIT",
+  "license_files": [
+   "urllib3-2.8.0.dist-info/licenses/LICENSE.txt"
+  ]
+ },
+ {
+  "name": "uvicorn",
+  "version": "0.52.1",
+  "license": "BSD-3-Clause",
+  "license_files": [
+   "uvicorn-0.52.1.dist-info/licenses/LICENSE.md"
+  ]
+ }
+]

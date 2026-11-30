@@ -1,0 +1,216 @@
+"""Loopback-only, single-user project and research API."""
+
+import json
+from typing import Annotated, Literal
+from zipfile import ZipFile
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from v3 import store
+from v3.feedback import router as feedback_router
+from v3.planner import Plan, propose, route_issue
+from v3.science import ROOT, ROUTES
+
+app = FastAPI(title="YCG Research Studio", version="3.0-phase4")
+app.include_router(feedback_router)
+app.add_middleware(
+    TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]"]
+)
+
+
+@app.middleware("http")
+async def local_mutations(request: Request, call_next):
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        if (
+            request.headers.get("x-ycg-action") != "local"
+            or request.headers.get("sec-fetch-site") == "cross-site"
+        ):
+            return JSONResponse({"detail": "需要本地工作台操作"}, 403)
+    return await call_next(request)
+
+
+class ProjectInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=4, max_length=1000)
+    ]
+    method: Literal["llm", "manual"] = "llm"
+    manual_plan: Plan | None = None
+
+
+class Options(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ppi_min: int | None = Field(default=None, strict=True, ge=150, le=1000)
+    background: Literal["library", "drug"] | None = None
+    structure_snapshot: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+
+
+class Approval(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    plan: Plan
+    options: Options | None = None
+    reviewer: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+    ]
+
+
+@app.get("/api/feedback-examples/sleep.csv")
+def sleep_reference():
+    return FileResponse(ROOT / "examples/sleep.csv", media_type="text/csv", filename="sleep.csv")
+
+
+@app.get("/api/routes")
+def routes():
+    return ROUTES
+
+
+@app.get("/api/projects")
+def projects():
+    with store.db() as c:
+        return [
+            dict(r)
+            for r in c.execute(
+                "SELECT id,question,created FROM projects ORDER BY rowid DESC"
+            )
+        ]
+
+
+@app.post("/api/projects", status_code=201)
+def create(form: ProjectInput):
+    if form.method == "llm":
+        try:
+            proposal = propose(form.question)
+        except RuntimeError as exc:
+            raise HTTPException(503, str(exc)) from exc
+    elif form.manual_plan:
+        proposal = {
+            "plan": form.manual_plan.model_dump(),
+            "model": None,
+            "call": None,
+            "method": "manual",
+        }
+    else:
+        raise HTTPException(422, "人工模式需要填写计划")
+    proposal["review_issue"] = route_issue(form.question, proposal["plan"])
+    return store.project(store.create(form.question, proposal))
+
+
+@app.get("/api/projects/{key}")
+def project(key: str):
+    try:
+        return store.project(key)
+    except KeyError as exc:
+        raise HTTPException(404, "项目不存在") from exc
+
+
+@app.post("/api/projects/{key}/structures")
+def prepare_structures(key: str):
+    from v3.structure_review import prepare
+    from requests import RequestException
+
+    project(key)
+    try:
+        return prepare(key)
+    except (ValueError, KeyError, RequestException, IndexError, UnicodeError) as exc:
+        raise HTTPException(422, f"结构核对失败：{exc}") from exc
+
+
+@app.post("/api/projects/{key}/approve", status_code=201)
+def approve(key: str, form: Approval):
+    try:
+        return {
+            "task_id": store.submit(
+                key,
+                form.plan.model_dump(),
+                form.reviewer,
+                form.options.model_dump(exclude_none=True) if form.options else {},
+            )
+        }
+    except KeyError as exc:
+        raise HTTPException(404, "项目不存在") from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@app.post("/api/projects/{key}/tasks/{task}/cancel")
+def cancel(key: str, task: str):
+    if not store.cancel(key, task):
+        raise HTTPException(409, "当前任务无法取消")
+    return {"status": "cancelled"}
+
+
+def result_path(key, task):
+    with store.db() as c:
+        row = c.execute(
+            "SELECT archive FROM tasks WHERE id=? AND project=? AND status='complete'",
+            (task, key),
+        ).fetchone()
+    if not row:
+        raise HTTPException(404, "尚无已完成的实验包")
+    return store.home() / row["archive"]
+
+
+@app.get("/api/projects/{key}/tasks/{task}/archive")
+def export(key: str, task: str):
+    p = result_path(key, task)
+    return FileResponse(p, filename=p.name, media_type="application/zip")
+
+
+@app.get("/api/projects/{key}/tasks/{task}/result")
+def result(key: str, task: str):
+    with ZipFile(result_path(key, task)) as z:
+        return {
+            "report": z.read("report.md").decode(),
+            "summary": json.loads(z.read("summary.json")),
+            "reference": json.loads(z.read("reference.json"))
+            if "reference.json" in z.namelist()
+            else None,
+            "handoff": json.loads(z.read("handoff.json"))
+            if "handoff.json" in z.namelist()
+            else None,
+            "graph": {
+                "nodes": preview_table(z, "tables/ranking.csv", limit=1000),
+                "edges": preview_table(z, "tables/ppi_edges.csv", limit=1000),
+            }
+            if "tables/ppi_edges.csv" in z.namelist()
+            else None,
+            "docking": {
+                "receptor": z.read("sources/receptor.pdb").decode("ascii"),
+                "reference": z.read("sources/reference.sdf").decode(),
+                "poses": z.read("docking/poses.pdbqt").decode().split("ENDMDL")[:-1],
+            }
+            if "docking/poses.pdbqt" in z.namelist()
+            else None,
+            "ranking": preview_table(z, "tables/ranking.csv"),
+            "terms": preview_table(z, "tables/enrichment.csv", by_collection=True),
+            "sources": json.loads(z.read("source-index.json")),
+        }
+
+
+def preview_table(z, name, by_collection=False, limit=10):
+    import csv
+    import io
+
+    if name not in z.namelist():
+        return []
+    with z.open(name) as f:
+        rows = csv.DictReader(io.TextIOWrapper(f, encoding="utf-8"))
+        picked = []
+        counts = {}
+        for row in rows:
+            group = row["collection"] if by_collection else "all"
+            if counts.get(group, 0) < limit:
+                picked.append(row)
+                counts[group] = counts.get(group, 0) + 1
+            if not by_collection and len(picked) >= limit:
+                break
+        return picked
+
+
+if (ROOT / "frontend/dist/index.html").is_file():
+    app.mount(
+        "/", StaticFiles(directory=ROOT / "frontend/dist", html=True), name="studio"
+    )

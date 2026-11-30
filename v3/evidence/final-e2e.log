@@ -1,0 +1,27 @@
+project 073418c8dd41460599ef07356b142595 proposal {'route': 'target', 'rationale': '检查 EGFR 是否是甘草与 2 型糖尿病关联的靶点。'}
+13abb5251e00498f9c6d4b7a8207b402 queued 等待科研 Worker
+13abb5251e00498f9c6d4b7a8207b402 running 获取成分、蛋白映射与疾病证据
+13abb5251e00498f9c6d4b7a8207b402 running 核查人类靶点与记录的结构身份
+13abb5251e00498f9c6d4b7a8207b402 running 归档并核对离线复算
+13abb5251e00498f9c6d4b7a8207b402 complete 复算通过
+chembl_webresource_client 不可用: No module named 'chembl_webresource_client'
+PyTorch/PyG 不可用，GNN 部分将自动禁用: No module named 'torch'
+{
+  "project": "073418c8dd41460599ef07356b142595",
+  "task": "13abb5251e00498f9c6d4b7a8207b402",
+  "matched_outputs": [
+    "handoff.json",
+    "reference.json",
+    "report.md",
+    "summary.json",
+    "tables/components.csv",
+    "tables/disease_mapping.csv",
+    "tables/drug_mapping.csv",
+    "tables/intersection.csv"
+  ],
+  "sources": 8,
+  "same_environment": true
+}
+project e6ca8bb6477a47509f425c93b740fee2 proposal {'route': 'target', 'rationale': '核查人类 EGFR 靶点的 CHEMBL50 参考结构和 IC50 记录。'}
+169a44311431423bb9791ae489187c2d queued 等待科研 Worker
+169a44311431423bb9791ae489187c2d running 核查人类靶点与记录的结构身份

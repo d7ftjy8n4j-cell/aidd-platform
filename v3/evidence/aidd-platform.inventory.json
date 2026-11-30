@@ -1,0 +1,2760 @@
+[
+ {
+  "path": ".devcontainer/devcontainer.json",
+  "bytes": 1014
+ },
+ {
+  "path": ".gitattributes",
+  "bytes": 335
+ },
+ {
+  "path": ".github/workflows/ci.yml",
+  "bytes": 1949,
+  "lines": 74,
+  "outline": []
+ },
+ {
+  "path": ".gitignore",
+  "bytes": 611
+ },
+ {
+  "path": ".streamlit/config.toml",
+  "bytes": 112,
+  "lines": 7,
+  "outline": []
+ },
+ {
+  "path": "BLOCKERS.md",
+  "bytes": 1754,
+  "lines": 38,
+  "outline": [
+   "# BLOCKERS — 需人类执行的真实操作",
+   "## 已解决的历史阻塞",
+   "## B-06 【当前唯一待人类事项·低优先】pkl 转 LFS（C-06）",
+   "## 后续会出现的真实人类门禁（预告，现在不用动）",
+   "## 当前需要你做的：**无**。回复「继续」即可推进下一张卡。"
+  ]
+ },
+ {
+  "path": "DECISIONS.md",
+  "bytes": 14528,
+  "lines": 255,
+  "outline": [
+   "# DECISIONS — 自主决策与假设记录",
+   "## D-01 不删除现有模型文件",
+   "## D-02 指标口径以「代码能重跑出来」为唯一标准",
+   "## D-03 P0 期间冻结 UI 改动",
+   "## D-04 训练脚本用「数据快照」而非「实时拉 ChEMBL」",
+   "## D-05 评估协议固定为「5 折分层 CV + 独立留出测试集」",
+   "## D-06 特征集用 `feature_names.json` 的 12 个，不扩到 200+",
+   "## D-07 超参先用 pkl 里逆向出来的真实值",
+   "## D-08 不做「一键重构」",
+   "## D-09 GNN 复现放 P0-02，不与 RF 同卡",
+   "## D-10 所有脚本必须「无参可跑」",
+   "## D-11 接受 legacy median split 为 README 口径的合法协议（第 3 轮，重要）",
+   "## D-12 两套协议并陈，不合并（第 3 轮）",
+   "## D-13 GNN 复现参数：`--dataset legacy --tag legacy --epochs 25`（第 3 轮）",
+   "## D-14 机器可执行的命令一律由代理自己跑（第 3 轮起）",
+   "## D-15 等待训练期间穿插零风险任务（第 3 轮）",
+   "## D-16 指标显示采用 `model_registry.py` 单一事实源，4 位小数（第 4 轮）",
+   "## D-17 降级链诚实化：确定性 + 显式层级（第 5 轮，P0-03）",
+   "## D-18 泛化口径：两个数字并存、按用途引用（第 6 轮，P0-05）",
+   "## D-19 校准器产出但不接入 UI（第 7 轮，P1-01）",
+   "## D-20 外部验证失败的处理方式与 GNN 矩阵降级口径（第 8 轮，P1-06/07）",
+   "## D-21 申报材料只修事实、只注来源、只加已验证证据（第 9 轮，P3-06）",
+   "## 待证假设（尚未验证，标注出来避免被当成事实）"
+  ]
+ },
+ {
+  "path": "Dockerfile",
+  "bytes": 1305,
+  "lines": 39,
+  "outline": [
+   "# 使用Python 3.11的官方镜像（与本地开发环境一致，兼容 torch 2.5.1）",
+   "# 安装系统依赖（解决RDKit问题；bookworm 中 libgl1-mesa-glx 已拆分为 libgl1/libglx-mesa0）",
+   "# 设置工作目录",
+   "# 复制依赖文件",
+   "# 安装Python依赖",
+   "# 安装 Smina（分子对接引擎）：C++ 原生二进制，PyPI 没有对应 pip 包（pip install simna 会 404），",
+   "# 只能下载官方静态包放进镜像。下载失败也不让构建失败——对接页会自动降级提示。",
+   "# 复制所有应用文件",
+   "# 暴露端口",
+   "# 启动命令"
+  ]
+ },
+ {
+  "path": "EXPERIMENTS.md",
+  "bytes": 35134,
+  "lines": 700,
+  "outline": [
+   "# EXPERIMENTS — 真实实验记录",
+   "## EXP-000 环境基线（2026-10-24）",
+   "## EXP-001 应用启动健康检查（2026-10-24）",
+   "## EXP-002 单元测试（2026-10-24）",
+   "## EXP-003 全模块导入验证（2026-10-24）",
+   "## EXP-004 双模型推理（2026-10-24）",
+   "## EXP-005 RF checkpoint 逆向（2026-10-24）",
+   "## EXP-006 GNN checkpoint 逆向（2026-10-24）",
+   "## EXP-007 交叉验证代码存在性检查（2026-10-24）",
+   "## EXP-008 假预测器定位（2026-10-24）",
+   "## EXP-009 网络可达性（2026-10-24）",
+   "## EXP-010 RF 5 折 CV + 独立测试集复现（2026-10-24）",
+   "## EXP-010b ⚠️ 重要更正：README 声称的 RF 指标**完全复现成功**（2026-10-24）",
+   "## EXP-010c 数据质量问题（原始 CSV 内发现）",
+   "## EXP-012 类别不平衡与真实判别力（2026-10-24）⚠️ 关键",
+   "## EXP-013 骨架划分对照（Scaffold Split）— 泄漏排查（2026-10-24）",
+   "## EXP-014 打乱标签对照（Label Shuffle / Negative Control）（2026-10-24）",
+   "## EXP-019 GNN legacy 协议复现训练（P0-02，2026-10-24）✅ README 声称复现成功",
+   "## EXP-021 多随机种子 Scaffold Split（P0-05，2026-10-24）⚠️ 诚实结果：泛化能力低于随机划分口径",
+   "## EXP-018 概率校准分析（P1-01，2026-10-24）✅ 概率基本可信，Isotonic 可再降一个量级",
+   "## EXP-024 失败案例库（P1-03，2026-10-24）✅ 错误集中在 median 边界带",
+   "## EXP-025 基线对比（P1-05，2026-10-24）✅ RF 优势确立",
+   "## EXP-026 适用域分析（P1-02，2026-10-24）✅ 发现明确的能力悬崖",
+   "## EXP-027 消融矩阵（P1-04，2026-10-24）✅ 设计选择得到实证支撑",
+   "## EXP-030 teach_lab 协议校准补遗（P1-01 收尾，2026-10-24）"
+  ]
+ },
+ {
+  "path": "LICENSE",
+  "bytes": 1088,
+  "lines": 21,
+  "outline": []
+ },
+ {
+  "path": "README.md",
+  "bytes": 30924,
+  "lines": 534,
+  "outline": [
+   "# 🧬 药尘光 · 靶点导向的 AI 药物发现教学设计平台",
+   "## 📖 项目简介",
+   "## 🧭 AIDD 学习路径（13 个顶层标签页，部分含子标签）",
+   "## ✨ 核心功能详解",
+   "## 🚀 快速开始",
+   "# 1. 克隆仓库",
+   "# 2. 创建虚拟环境（需要 conda 以支持 OpenMM/OpenBabel 等编译依赖）",
+   "# 3. 安装 PyPI 依赖",
+   "# 4. 启动应用",
+   "# 1. 安装测试依赖（一次性）",
+   "# 2. 在仓库根目录运行全部单测",
+   "## 📁 项目结构",
+   "## 🎯 使用指南",
+   "## 📊 模型性能",
+   "## 🛠️ 技术栈",
+   "## 📝 依赖说明",
+   "## 🙏 致谢与资源",
+   "## 🤝 贡献",
+   "## 📄 许可证",
+   "## ❓ 常见问题"
+  ]
+ },
+ {
+  "path": "REVIEW.md",
+  "bytes": 12907,
+  "lines": 165,
+  "outline": [
+   "# REVIEW — 毒舌审稿人与答辩老师攻击记录",
+   "## 第 1 轮自审（2026-10-24，任务 0/3 完成时基线审）",
+   "## 毒舌审稿人 15 连击（第 1 轮）",
+   "## 第 2 轮自审 + 第 3 轮更正（2026-10-24，P0-01 / P0-01b 完成时）",
+   "## 科研可信度评分",
+   "## 第 5 轮自审（2026-10-24，P0-03 完成时）",
+   "## 下一轮自审触发条件"
+  ]
+ },
+ {
+  "path": "STATE.md",
+  "bytes": 15414,
+  "lines": 218,
+  "outline": [
+   "# STATE — 《药尘光》科研化改进总控状态",
+   "## ⚠️ 第 3 轮重要更正（覆盖第 1-2 轮的部分结论）",
+   "## 一、项目定位判断（代理自主判定）",
+   "## 二、本轮实测环境（可复现基线）",
+   "## 三、已完成的文件级审计（事实，非推测）",
+   "## 四、已完成",
+   "## 五、两套协议对照（第 3 轮定性，取代旧的「四处偏差」表）",
+   "## 六、进行中",
+   "## 七、阻塞（需人类）",
+   "## 八、代理自主决策摘要"
+  ]
+ },
+ {
+  "path": "TASKS.md",
+  "bytes": 6900,
+  "lines": 77,
+  "outline": [
+   "# TASKS — 任务看板",
+   "## P0 — 核心预测链路可复现、可测试、无数据泄漏、有真实评估",
+   "## P1 — 科研实验矩阵、模型卡/数据卡、失败案例、校准、适用域",
+   "## P2 — 教学评估方案与真实前后测、导师反馈通道",
+   "## P3 — 论文/申报书/技术报告/PPT",
+   "## 清理（可穿插做，低风险）",
+   "## 已完成"
+  ]
+ },
+ {
+  "path": "app.py",
+  "bytes": 76835,
+  "symbols": [
+   "_render_py3dmol:289",
+   "_render_figure:295",
+   "Config:314",
+   "get_3d_view:353",
+   "get_model_performance:374",
+   "validate_smiles:388",
+   "check_gnn_model_files:394",
+   "init_predictors:451",
+   "_build_comparison_row:521",
+   "_display_result_header:540",
+   "_display_metrics:554",
+   "display_model_result:563",
+   "display_rf_result:586",
+   "display_gnn_result:589",
+   "export_results_to_dataframe:592",
+   "compare_results:614",
+   "_render_shap_uncertainty_section:657",
+   "_render_fallback_importance:769",
+   "page_molecular_prediction:787",
+   "page_drug_screening:940",
+   "page_chem_insight:1070",
+   "page_pharmacophore:1086",
+   "page_3d_structure:1102",
+   "page_model_and_system:1225",
+   "render_sidebar:1365",
+   "page_home:1441",
+   "page_molecular_evaluation:1510",
+   "page_chemical_space:1531",
+   "page_structure_analysis:1550",
+   "page_docking_unified:1574",
+   "page_md_unified:1598",
+   "main:1626",
+   "page_automated_pipeline:115",
+   "show_clustering_page:126",
+   "page_teach_lab:137",
+   "page_protein_ligand_interaction:148",
+   "page_kinase_similarity:169",
+   "page_molecular_docking:180",
+   "page_molecular_generation:201",
+   "page_batch_docking:212",
+   "page_mcs_analysis:232",
+   "page_mmgbsa:243",
+   "page_molecular_dynamics:254",
+   "MinimalEGFRPredictor:414",
+   "predict:419"
+  ],
+  "ui_lines": [
+   44,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   65,
+   66,
+   67,
+   68,
+   69,
+   70,
+   71,
+   72,
+   73,
+   74,
+   77,
+   79,
+   81,
+   352,
+   450,
+   599,
+   833,
+   834,
+   850,
+   861,
+   892,
+   903,
+   965,
+   1119,
+   1120,
+   1121,
+   1122,
+   1131,
+   1135,
+   1136,
+   1137,
+   1138,
+   1146,
+   1147,
+   1148,
+   1156,
+   1157,
+   1158,
+   1171,
+   1172,
+   1187,
+   1191,
+   1194,
+   1195,
+   1196,
+   1421,
+   1425,
+   1426,
+   1427
+  ],
+  "imports": [
+   "chem_filter",
+   "chem_insight_safe",
+   "datetime",
+   "fallback_predictor",
+   "gnn_predictor",
+   "input_validation",
+   "joblib",
+   "json",
+   "logging",
+   "matplotlib.pyplot",
+   "minimal_predictor",
+   "model_registry",
+   "numpy",
+   "os",
+   "pages.kinase_similarity",
+   "pages.mcs_analysis",
+   "pages.molecular_docking",
+   "pages.page_automated_pipeline",
+   "pages.page_batch_docking",
+   "pages.page_clustering",
+   "pages.page_mmgbsa",
+   "pages.page_molecular_dynamics",
+   "pages.page_molecular_generation",
+   "pages.page_teach_lab",
+   "pages.protein_ligand_interaction",
+   "pandas",
+   "pharmacophore_streamlit",
+   "py3Dmol",
+   "rdkit",
+   "rdkit.Chem",
+   "re",
+   "real_predictor",
+   "streamlit",
+   "structure_viz",
+   "sys",
+   "traceback",
+   "utils.prediction_status",
+   "utils.runtime_env",
+   "utils.shap_utils",
+   "utils.uncertainty_utils"
+  ]
+ },
+ {
+  "path": "artifacts/ablation_metrics.json",
+  "bytes": 2939,
+  "fields": [
+   "schema_version",
+   "generated_by",
+   "protocol",
+   "results",
+   "feature_names"
+  ]
+ },
+ {
+  "path": "artifacts/applicability_domain_metrics.json",
+  "bytes": 32618,
+  "fields": [
+   "schema_version",
+   "generated_by",
+   "protocol",
+   "overall",
+   "nn_sim_quantiles",
+   "regions_by_threshold",
+   "descriptor_envelope",
+   "nn_sim_per_test_molecule"
+  ]
+ },
+ {
+  "path": "artifacts/baselines_metrics.json",
+  "bytes": 2287,
+  "fields": [
+   "schema_version",
+   "generated_by",
+   "protocol",
+   "n_rows",
+   "results",
+   "references",
+   "note"
+  ]
+ },
+ {
+  "path": "artifacts/calibration_metrics.json",
+  "bytes": 11080,
+  "fields": [
+   "schema_version",
+   "generated_utc",
+   "script",
+   "generated_by",
+   "data",
+   "features",
+   "hparams",
+   "protocol",
+   "repro_model",
+   "deployed_pkl_diagnostic",
+   "runtime_seconds"
+  ]
+ },
+ {
+  "path": "artifacts/calibration_reliability_diagram.png",
+  "bytes": 116552
+ },
+ {
+  "path": "artifacts/calibration_teach_lab.json",
+  "bytes": 568,
+  "fields": [
+   "generated_by",
+   "protocol",
+   "n",
+   "positive_rate",
+   "majority_baseline_accuracy",
+   "oof_accuracy",
+   "brier",
+   "ece_10bin",
+   "note"
+  ]
+ },
+ {
+  "path": "artifacts/external_validation_metrics.json",
+  "bytes": 1494,
+  "fields": [
+   "schema_version",
+   "generated_by",
+   "caveat",
+   "findings",
+   "data",
+   "external_results",
+   "feature_diagnostics",
+   "hparams"
+  ]
+ },
+ {
+  "path": "artifacts/failure_cases.json",
+  "bytes": 10844,
+  "fields": [
+   "schema_version",
+   "generated_by",
+   "protocol",
+   "confusion",
+   "error_rates",
+   "band_attribution",
+   "top_fp_cases",
+   "top_fn_cases",
+   "attribution"
+  ]
+ },
+ {
+  "path": "artifacts/gnn_ablation_metrics.json",
+  "bytes": 7932,
+  "fields": [
+   "schema_version",
+   "generated_by",
+   "honest_caveat",
+   "protocol",
+   "results"
+  ]
+ },
+ {
+  "path": "artifacts/gnn_metrics_legacy.json",
+  "bytes": 29759,
+  "fields": [
+   "schema_version",
+   "generated_utc",
+   "script",
+   "generated_by",
+   "quick_mode",
+   "environment",
+   "data",
+   "model",
+   "hparams",
+   "protocol",
+   "cv_results",
+   "final_test_results",
+   "legacy_model_comparison",
+   "artifacts",
+   "runtime_seconds"
+  ]
+ },
+ {
+  "path": "artifacts/rf_legacy_protocol_metrics.json",
+  "bytes": 8174,
+  "fields": [
+   "schema_version",
+   "generated_utc",
+   "script",
+   "generated_by",
+   "purpose",
+   "environment",
+   "data",
+   "features",
+   "hparams",
+   "protocol",
+   "cv_results",
+   "final_test_results",
+   "comparison_to_readme",
+   "artifacts",
+   "runtime_seconds"
+  ]
+ },
+ {
+  "path": "artifacts/rf_metrics.json",
+  "bytes": 7077,
+  "fields": [
+   "schema_version",
+   "generated_utc",
+   "script",
+   "generated_by",
+   "environment",
+   "data",
+   "features",
+   "hparams",
+   "protocol",
+   "cv_results",
+   "final_test_results",
+   "legacy_model_comparison",
+   "artifacts",
+   "runtime_seconds"
+  ]
+ },
+ {
+  "path": "artifacts/scaffold_multiseed_metrics.json",
+  "bytes": 8492,
+  "fields": [
+   "schema_version",
+   "generated_utc",
+   "script",
+   "generated_by",
+   "purpose",
+   "data",
+   "features",
+   "hparams",
+   "protocol",
+   "scaffold_diversity",
+   "per_seed",
+   "aggregate",
+   "conclusion_hint",
+   "runtime_seconds"
+  ]
+ },
+ {
+  "path": "chem_filter.py",
+  "bytes": 7756,
+  "symbols": [
+   "ADMEFilter:20",
+   "SubstructureFilter:122",
+   "calculate_ro5_properties:31",
+   "plot_radar_chart:61",
+   "__init__:125",
+   "check_single_molecule:142",
+   "filter_dataframe:170",
+   "_scale_by_thresholds:66"
+  ],
+  "ui_lines": [
+   15
+  ],
+  "imports": [
+   "io",
+   "math",
+   "matplotlib.lines",
+   "matplotlib.patches",
+   "matplotlib.pyplot",
+   "numpy",
+   "pandas",
+   "rdkit",
+   "rdkit.Chem",
+   "rdkit.Chem.FilterCatalog",
+   "streamlit"
+  ]
+ },
+ {
+  "path": "chem_insight_safe.py",
+  "bytes": 19898,
+  "symbols": [
+   "SafeChemInsightEngine:36",
+   "render_safe_chem_insight:270",
+   "main:501",
+   "__init__:39",
+   "_load_data_from_path:53",
+   "_load_offline_data:77",
+   "safe_find_similar_compounds:90",
+   "safe_calculate_properties:140",
+   "safe_visualize_molecule:156"
+  ],
+  "ui_lines": [
+   8,
+   301,
+   397
+  ],
+  "imports": [
+   "base64",
+   "io",
+   "logging",
+   "matplotlib",
+   "matplotlib.pyplot",
+   "molecule_utils",
+   "numpy",
+   "pandas",
+   "pathlib",
+   "rdkit",
+   "rdkit.Chem",
+   "streamlit",
+   "warnings"
+  ]
+ },
+ {
+  "path": "components/knime_export.py",
+  "bytes": 4024,
+  "symbols": [
+   "knime_export_section:12"
+  ],
+  "ui_lines": [
+   6
+  ],
+  "imports": [
+   "pandas",
+   "streamlit",
+   "typing",
+   "utils.knime_export_utils"
+  ]
+ },
+ {
+  "path": "components/teach_lab_model.py",
+  "bytes": 10507,
+  "symbols": [
+   "teach_lab_model_status:33",
+   "score_smiles:51",
+   "render_teach_lab_scoring:90",
+   "render_teach_lab_model_hint:226",
+   "build_smiles_list_from_summary:240",
+   "_progress:166"
+  ],
+  "ui_lines": [
+   6,
+   13,
+   24,
+   40,
+   41,
+   47,
+   177,
+   179
+  ],
+  "imports": [
+   "pandas",
+   "rdkit",
+   "streamlit",
+   "typing",
+   "utils"
+  ]
+ },
+ {
+  "path": "data/raw/_chembl_universe_activities_cache.csv",
+  "bytes": 376719,
+  "columns": [
+   "molecule_chembl_id",
+   "standard_value",
+   "pIC50"
+  ],
+  "rows": 10220
+ },
+ {
+  "path": "data/raw/chembl_egfr_activities.csv",
+  "bytes": 285916,
+  "columns": [
+   "molecule_chembl_id",
+   "smiles",
+   "standard_value",
+   "standard_units",
+   "pIC50",
+   "activity_type",
+   "target_name",
+   "target_chembl_id"
+  ],
+  "rows": 1998
+ },
+ {
+  "path": "data/raw/chembl_egfr_activities.meta.json",
+  "bytes": 550,
+  "fields": [
+   "created_utc",
+   "target_name_requested",
+   "target_name_resolved",
+   "target_chembl_id",
+   "activity_type",
+   "max_records_requested",
+   "raw_count_reported",
+   "n_records",
+   "fetch_seconds",
+   "sha256_csv",
+   "snapshot_path",
+   "chembl_client_version"
+  ]
+ },
+ {
+  "path": "data/raw/chembl_egfr_full_2026.csv",
+  "bytes": 813696,
+  "columns": [
+   "SMILES",
+   "pIC50"
+  ],
+  "rows": 20407
+ },
+ {
+  "path": "data/raw/chembl_egfr_full_2026.meta.json",
+  "bytes": 331,
+  "fields": [
+   "created_utc",
+   "query",
+   "n_rows",
+   "sha256_csv",
+   "fetch_seconds",
+   "purpose"
+  ]
+ },
+ {
+  "path": "data/raw/egfr_all_ic50_full.csv",
+  "bytes": 999223,
+  "columns": [
+   "SMILES",
+   "pIC50"
+  ],
+  "rows": 13286
+ },
+ {
+  "path": "data/raw/gcn_cv_results.csv",
+  "bytes": 288,
+  "columns": [
+   "fold",
+   "accuracy",
+   "auc",
+   "best_epoch"
+  ],
+  "rows": 6
+ },
+ {
+  "path": "dev-requirements.txt",
+  "bytes": 414,
+  "lines": 8,
+  "outline": [
+   "# ========== 测试（开发依赖，不属于运行时环境） ==========",
+   "# 运行 tests/ 下的单测：",
+   "#   pip install -r dev-requirements.txt",
+   "#   set KMP_DUPLICATE_LIB_OK=TRUE",
+   "#   python -m pytest -q",
+   "# 用例本身完全离线（合成数据，不访问网络），但导入被测模块仍需运行时依赖",
+   "# （numpy / pandas / rdkit / torch），因此本文件是 requirements.txt 的补充。"
+  ]
+ },
+ {
+  "path": "docking_utils.py",
+  "bytes": 17221,
+  "symbols": [
+   "_ensure_openbabel:27",
+   "_ensure_py3dmol:54",
+   "pdb_to_pdbqt:69",
+   "smiles_to_pdbqt:96",
+   "_download_pdb:128",
+   "_parse_pdb_for_docking:153",
+   "find_smina_executable:213",
+   "run_smina:268",
+   "parse_smina_output:338",
+   "run_docking:374"
+  ],
+  "ui_lines": [
+   19
+  ],
+  "imports": [
+   "input_validation",
+   "numpy",
+   "openbabel",
+   "os",
+   "pathlib",
+   "py3Dmol",
+   "re",
+   "shutil",
+   "streamlit",
+   "subprocess",
+   "sys",
+   "tempfile",
+   "urllib.request",
+   "utils.runtime_env"
+  ]
+ },
+ {
+  "path": "docs/DATA_CARD.md",
+  "bytes": 5008,
+  "lines": 84,
+  "outline": [
+   "# 数据卡（Data Card）— EGFR 活性数据集",
+   "## 数据集 A — legacy 原始训练集（内置模型 / README 口径）",
+   "## 数据集 B — teach_lab 快照（教学实验室现场训练口径）",
+   "## 两套协议对照（为什么有两套？）",
+   "## 复现命令",
+   "# 数据集 A · RF（约 12 s，CPU）",
+   "# 数据集 A · GNN（约 41 min，CPU，EXP-019 已完成）",
+   "# 数据集 B · RF（约 2 min，首次需联网拉快照）",
+   "## 维护纪律"
+  ]
+ },
+ {
+  "path": "docs/FAILURE_CASES.md",
+  "bytes": 3999,
+  "lines": 68,
+  "outline": [
+   "# 失败案例库（Failure Cases）— P1-03",
+   "## 核心归因：错误高度集中在 median 边界带（[6.5, 7.5)）",
+   "## Top 高置信 FP（模型最自信的「错误」）",
+   "## Top 高置信 FN（模型最自信的漏检）",
+   "## 使用边界"
+  ]
+ },
+ {
+  "path": "docs/MODEL_CARD.md",
+  "bytes": 9556,
+  "lines": 111,
+  "outline": [
+   "# 模型卡（Model Card）— EGFR 活性预测双引擎",
+   "## 模型 1 — 随机森林（RF）「部署模型」",
+   "## 模型 2 — 图神经网络（GCN）",
+   "## ⚠️ F-12：两套特征集不可互换（本卡最重要的警告）",
+   "## 已知限制（诚实清单）",
+   "## 引用规范"
+  ]
+ },
+ {
+  "path": "environment_md.yml",
+  "bytes": 746,
+  "lines": 37,
+  "outline": []
+ },
+ {
+  "path": "fallback_predictor.py",
+  "bytes": 11324,
+  "symbols": [
+   "FallbackEGFRPredictor:14",
+   "__init__:20",
+   "_parse_smiles_simple:29",
+   "predict:82",
+   "FallbackEGFRPredictorWithRDKit:194",
+   "__init__:197",
+   "predict:201"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "minimal_predictor",
+   "numpy",
+   "rdkit",
+   "rdkit.Chem"
+  ]
+ },
+ {
+  "path": "feature_importance.png",
+  "bytes": 56101
+ },
+ {
+  "path": "feature_names.json",
+  "bytes": 186,
+  "fields": {
+   "length": 12
+  }
+ },
+ {
+  "path": "gcn_confusion_matrix.png",
+  "bytes": 126094
+ },
+ {
+  "path": "gcn_egfr_best_model.pth",
+  "bytes": 183418
+ },
+ {
+  "path": "gnn_predictor.py",
+  "bytes": 13197,
+  "symbols": [
+   "GCNModel:34",
+   "GCNPredictor:86",
+   "__init__:42",
+   "forward:54",
+   "__init__:94",
+   "_load_weights:133",
+   "_smiles_to_graph:142",
+   "predict:194",
+   "batch_predict:265",
+   "test_model:295"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "logging",
+   "model_registry",
+   "numpy",
+   "os",
+   "rdkit",
+   "time",
+   "torch",
+   "torch.nn",
+   "torch.nn.functional",
+   "torch_geometric.data",
+   "torch_geometric.nn"
+  ]
+ },
+ {
+  "path": "input_validation.py",
+  "bytes": 5599,
+  "symbols": [
+   "validate_smiles:20",
+   "validate_pdb_id:40",
+   "validate_upload_size:47",
+   "upload_bytes:53",
+   "validate_csv_columns:69",
+   "read_csv_upload:77",
+   "read_pdb_upload:100",
+   "validate_md_parameters:111",
+   "validate_docking_parameters:120",
+   "validate_model_upload:127"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "__future__",
+   "io",
+   "numbers",
+   "pandas",
+   "pathlib",
+   "rdkit",
+   "re"
+  ]
+ },
+ {
+  "path": "interaction_utils.py",
+  "bytes": 21329,
+  "symbols": [
+   "_ensure_plip:33",
+   "_ensure_py3dmol:46",
+   "_ensure_seaborn:59",
+   "analyze_plip:74",
+   "_klifs_api_get:201",
+   "_to_float:241",
+   "_fetch_kinase_id:251",
+   "_fetch_structures_for_kinase_id:272",
+   "_fetch_ifps_batch:299",
+   "_fetch_ifp_for_structure:342",
+   "fetch_klifs_ifps:348",
+   "compute_ifp_distance_matrix:409",
+   "compute_kinase_distance_matrix:445",
+   "_matplotlib_cjk_font:496",
+   "plot_ifp_heatmap:525"
+  ],
+  "ui_lines": [
+   18,
+   347
+  ],
+  "imports": [
+   "logging",
+   "matplotlib",
+   "matplotlib.pyplot",
+   "numpy",
+   "os",
+   "pandas",
+   "plip.structure.preparation",
+   "py3Dmol",
+   "re",
+   "requests",
+   "seaborn",
+   "sklearn.metrics",
+   "streamlit",
+   "tempfile",
+   "time",
+   "urllib.request"
+  ]
+ },
+ {
+  "path": "mcs_utils.py",
+  "bytes": 3201,
+  "symbols": [
+   "compute_mcs:14",
+   "highlight_mcs_in_molecules:80",
+   "get_mcs_smarts_as_mol:114"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "logging",
+   "rdkit",
+   "rdkit.Chem",
+   "typing"
+  ]
+ },
+ {
+  "path": "md_utils.py",
+  "bytes": 31909,
+  "symbols": [
+   "_check_md_deps:42",
+   "_get_dep_errors:92",
+   "download_pdb:100",
+   "prepare_protein:123",
+   "prepare_ligand:153",
+   "rdkit_to_openmm:193",
+   "build_openff_molecule:216",
+   "merge_protein_and_ligand:244",
+   "_apply_ligand_smirnoff:294",
+   "_solvate_with_retry:401",
+   "run_md_simulation:428",
+   "_write_merged_pdb_openmm:675",
+   "save_merged_pdb:686",
+   "analyze_trajectory:722",
+   "_init_progress:507"
+  ],
+  "ui_lines": [
+   22
+  ],
+  "imports": [
+   "input_validation",
+   "io",
+   "logging",
+   "mdtraj",
+   "numpy",
+   "openff.interchange",
+   "openff.toolkit",
+   "openff.toolkit.topology",
+   "openff.units",
+   "openmm",
+   "openmm.app",
+   "os",
+   "pathlib",
+   "pdbfixer",
+   "rdkit",
+   "rdkit.Chem",
+   "re",
+   "requests",
+   "streamlit",
+   "sys",
+   "tempfile",
+   "time"
+  ]
+ },
+ {
+  "path": "minimal_predictor.py",
+  "bytes": 2590,
+  "symbols": [
+   "MinimalEGFRPredictor:25",
+   "__init__:28",
+   "predict:32"
+  ],
+  "ui_lines": [],
+  "imports": []
+ },
+ {
+  "path": "model_registry.py",
+  "bytes": 2615,
+  "symbols": [],
+  "ui_lines": [],
+  "imports": []
+ },
+ {
+  "path": "molecule_utils.py",
+  "bytes": 5570,
+  "symbols": [
+   "SafeMolecule:11",
+   "safe_mol_from_smiles:15",
+   "_fix_smiles:54",
+   "safe_calculate_properties:73",
+   "validate_smiles:160"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "logging",
+   "rdkit",
+   "rdkit.Chem",
+   "re",
+   "typing"
+  ]
+ },
+ {
+  "path": "packages.txt",
+  "bytes": 75,
+  "lines": 8,
+  "outline": []
+ },
+ {
+  "path": "pages/__init__.py",
+  "bytes": 135,
+  "symbols": [],
+  "ui_lines": [],
+  "imports": [
+   "page_automated_pipeline"
+  ]
+ },
+ {
+  "path": "pages/kinase_similarity.py",
+  "bytes": 8111,
+  "symbols": [
+   "page_kinase_similarity:31"
+  ],
+  "ui_lines": [
+   4
+  ],
+  "imports": [
+   "interaction_utils",
+   "matplotlib.pyplot",
+   "pandas",
+   "streamlit"
+  ]
+ },
+ {
+  "path": "pages/mcs_analysis.py",
+  "bytes": 10108,
+  "symbols": [
+   "page_mcs_analysis:32"
+  ],
+  "ui_lines": [
+   11,
+   60,
+   61,
+   62
+  ],
+  "imports": [
+   "io",
+   "mcs_utils",
+   "pandas",
+   "rdkit",
+   "streamlit"
+  ]
+ },
+ {
+  "path": "pages/molecular_docking.py",
+  "bytes": 19487,
+  "symbols": [
+   "page_molecular_docking:16",
+   "_check_smina:397"
+  ],
+  "ui_lines": [
+   10,
+   149,
+   297,
+   330,
+   332,
+   396
+  ],
+  "imports": [
+   "components.knime_export",
+   "docking_utils",
+   "input_validation",
+   "json",
+   "pandas",
+   "streamlit",
+   "subprocess",
+   "sys",
+   "traceback"
+  ]
+ },
+ {
+  "path": "pages/page_automated_pipeline.py",
+  "bytes": 15457,
+  "symbols": [
+   "_get_pipeline:19",
+   "page_automated_pipeline:24",
+   "_render_pipeline_results:220",
+   "_show_detailed_report:311",
+   "_json_safe:347"
+  ],
+  "ui_lines": [
+   7,
+   18,
+   49,
+   55,
+   56,
+   58,
+   79,
+   86,
+   122,
+   208,
+   209,
+   211,
+   216,
+   222,
+   282,
+   283
+  ],
+  "imports": [
+   "components.knime_export",
+   "datetime",
+   "input_validation",
+   "json",
+   "logging",
+   "pandas",
+   "streamlit",
+   "time",
+   "utils.pipeline",
+   "utils.prediction_status"
+  ]
+ },
+ {
+  "path": "pages/page_batch_docking.py",
+  "bytes": 23389,
+  "symbols": [
+   "page_batch_docking:16",
+   "_render_batch_results:355",
+   "_check_smina:536",
+   "_check_openbabel:558",
+   "update_progress:235",
+   "_color_score:417"
+  ],
+  "ui_lines": [
+   11,
+   180,
+   182,
+   184,
+   279,
+   282,
+   283,
+   284,
+   312,
+   314,
+   535,
+   557
+  ],
+  "imports": [
+   "components.knime_export",
+   "docking_utils",
+   "io",
+   "openbabel",
+   "pandas",
+   "streamlit",
+   "subprocess",
+   "traceback",
+   "utils.batch_docking_utils",
+   "zipfile"
+  ]
+ },
+ {
+  "path": "pages/page_clustering.py",
+  "bytes": 16169,
+  "symbols": [
+   "show_clustering_page:25"
+  ],
+  "ui_lines": [
+   8,
+   33,
+   34,
+   41,
+   42,
+   44,
+   48,
+   49,
+   53,
+   74,
+   82,
+   189,
+   190,
+   191,
+   192,
+   200,
+   203,
+   204,
+   205,
+   206,
+   355,
+   356,
+   360,
+   371,
+   372,
+   373,
+   374,
+   375
+  ],
+  "imports": [
+   "components.knime_export",
+   "components.teach_lab_model",
+   "logging",
+   "matplotlib.pyplot",
+   "numpy",
+   "os",
+   "pandas",
+   "rdkit",
+   "rdkit.Chem",
+   "streamlit",
+   "sys",
+   "umap",
+   "utils.cluster_engine"
+  ]
+ },
+ {
+  "path": "pages/page_mmgbsa.py",
+  "bytes": 13629,
+  "symbols": [
+   "_check_mmgbsa_deps:21",
+   "page_mmgbsa:38",
+   "progress_callback:186"
+  ],
+  "ui_lines": [
+   13,
+   78,
+   79,
+   80,
+   81,
+   102,
+   103,
+   105,
+   217,
+   225
+  ],
+  "imports": [
+   "json",
+   "mdtraj",
+   "numpy",
+   "openmm",
+   "os",
+   "pandas",
+   "streamlit",
+   "utils.mmgbsa_utils"
+  ]
+ },
+ {
+  "path": "pages/page_molecular_dynamics.py",
+  "bytes": 37361,
+  "symbols": [
+   "_save_result_cache:35",
+   "_clear_result_cache:49",
+   "page_molecular_dynamics:77"
+  ],
+  "ui_lines": [
+   21,
+   96,
+   97,
+   100,
+   101,
+   111,
+   112,
+   113,
+   114,
+   123,
+   124,
+   125,
+   126,
+   139,
+   140,
+   145,
+   146,
+   147,
+   148,
+   153,
+   154,
+   165,
+   166,
+   167,
+   168,
+   169,
+   260,
+   263,
+   265,
+   267,
+   308,
+   309,
+   312,
+   321,
+   326,
+   327,
+   328,
+   329,
+   330,
+   331,
+   332,
+   333,
+   334,
+   335,
+   350,
+   397,
+   398,
+   399,
+   400,
+   401,
+   402,
+   403,
+   413,
+   415,
+   424,
+   460,
+   461,
+   462,
+   488,
+   494,
+   495,
+   499,
+   500,
+   533,
+   534,
+   535,
+   546,
+   547,
+   548,
+   561,
+   562,
+   563,
+   564,
+   565,
+   568,
+   571,
+   572,
+   573,
+   581,
+   582,
+   588,
+   589,
+   602,
+   603,
+   702,
+   714,
+   715,
+   727,
+   728,
+   730
+  ],
+  "imports": [
+   "glob",
+   "input_validation",
+   "json",
+   "logging",
+   "matplotlib.pyplot",
+   "md_utils",
+   "numpy",
+   "os",
+   "pandas",
+   "pathlib",
+   "shutil",
+   "signal",
+   "streamlit",
+   "subprocess",
+   "sys",
+   "task_runtime",
+   "tempfile",
+   "time"
+  ]
+ },
+ {
+  "path": "pages/page_molecular_generation.py",
+  "bytes": 20786,
+  "symbols": [
+   "page_molecular_generation:37",
+   "progress_cb:106"
+  ],
+  "ui_lines": [
+   15,
+   88,
+   89,
+   113,
+   114,
+   115,
+   116,
+   143,
+   164,
+   167,
+   169,
+   172,
+   173,
+   174,
+   216,
+   217,
+   218,
+   219,
+   229,
+   302,
+   315,
+   445,
+   465,
+   467
+  ],
+  "imports": [
+   "PIL",
+   "components.knime_export",
+   "components.teach_lab_model",
+   "input_validation",
+   "logging",
+   "matplotlib.pyplot",
+   "numpy",
+   "os",
+   "pandas",
+   "rdkit",
+   "rdkit.Chem",
+   "streamlit",
+   "sys",
+   "tempfile",
+   "traceback",
+   "utils.molecular_generation_utils"
+  ]
+ },
+ {
+  "path": "pages/page_teach_lab.py",
+  "bytes": 44322,
+  "symbols": [
+   "_init_state:73",
+   "_clear_downstream:80",
+   "_render_molecule_image:90",
+   "_plot_roc:118",
+   "_plot_feature_importance:136",
+   "_plot_gnn_history:154",
+   "_render_step1:179",
+   "_render_molecule_preview:283",
+   "_render_result_csv_download:312",
+   "_render_result_extras:329",
+   "_render_alternative_sources:363",
+   "_render_step2:536",
+   "_render_step3:636",
+   "_render_step4:811",
+   "page_teach_lab:893",
+   "_progress_callback:568",
+   "_epoch_callback:748",
+   "_status_callback:221"
+  ],
+  "ui_lines": [
+   15,
+   33,
+   76,
+   77,
+   87,
+   192,
+   233,
+   234,
+   241,
+   248,
+   445,
+   446,
+   461,
+   462,
+   464,
+   513,
+   516,
+   520,
+   521,
+   523,
+   544,
+   583,
+   584,
+   588,
+   589,
+   644,
+   670,
+   672,
+   773,
+   776,
+   820,
+   821,
+   952
+  ],
+  "imports": [
+   "components.knime_export",
+   "datetime",
+   "matplotlib.pyplot",
+   "numpy",
+   "pandas",
+   "rdkit",
+   "rdkit.Chem",
+   "streamlit",
+   "typing",
+   "utils",
+   "utils.data_fetcher"
+  ]
+ },
+ {
+  "path": "pages/protein_ligand_interaction.py",
+  "bytes": 5337,
+  "symbols": [
+   "page_protein_ligand_interaction:9"
+  ],
+  "ui_lines": [
+   4,
+   14,
+   15,
+   19,
+   20
+  ],
+  "imports": [
+   "input_validation",
+   "interaction_utils",
+   "streamlit"
+  ]
+ },
+ {
+  "path": "pharmacophore_streamlit.py",
+  "bytes": 26797,
+  "symbols": [
+   "StreamlitPharmacophore:33",
+   "render_pharmacophore_tab:316",
+   "__init__:36",
+   "load_molecules_from_smiles:59",
+   "extract_pharmacophore_features:90",
+   "_extract_molecule_features:103",
+   "generate_ensemble_pharmacophore:151",
+   "visualize_ensemble_pharmacophore_3d:195",
+   "visualize_2d_pharmacophore:236",
+   "generate_pharmacophore_report:274",
+   "save_pharmacophore_model:295"
+  ],
+  "ui_lines": [
+   5,
+   6,
+   326,
+   327,
+   329,
+   579,
+   587,
+   590
+  ],
+  "imports": [
+   "base64",
+   "io",
+   "json",
+   "matplotlib.pyplot",
+   "numpy",
+   "pandas",
+   "pathlib",
+   "py3Dmol",
+   "rdkit",
+   "rdkit.Chem",
+   "stmol",
+   "streamlit",
+   "streamlit.components.v1",
+   "tempfile",
+   "warnings"
+  ]
+ },
+ {
+  "path": "protein_ligand_streamlit.py",
+  "bytes": 26945,
+  "symbols": [
+   "StreamlitPharmacophore:33",
+   "render_pharmacophore_tab:319",
+   "__init__:36",
+   "load_molecules_from_smiles:59",
+   "extract_pharmacophore_features:90",
+   "_extract_molecule_features:103",
+   "generate_ensemble_pharmacophore:151",
+   "visualize_ensemble_pharmacophore_3d:195",
+   "visualize_2d_pharmacophore:239",
+   "generate_pharmacophore_report:277",
+   "save_pharmacophore_model:298"
+  ],
+  "ui_lines": [
+   5,
+   6,
+   329,
+   330,
+   332,
+   586,
+   594,
+   597
+  ],
+  "imports": [
+   "base64",
+   "io",
+   "json",
+   "matplotlib.pyplot",
+   "numpy",
+   "pandas",
+   "pathlib",
+   "py3Dmol",
+   "rdkit",
+   "rdkit.Chem",
+   "stmol",
+   "streamlit",
+   "streamlit.components.v1",
+   "tempfile",
+   "warnings"
+  ]
+ },
+ {
+  "path": "real_predictor.py",
+  "bytes": 9775,
+  "symbols": [
+   "RealEGFRPredictor:43",
+   "__init__:44",
+   "smiles_to_features:107",
+   "_smiles_to_features_simple:133",
+   "predict:186"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "joblib",
+   "json",
+   "minimal_predictor",
+   "numpy",
+   "os",
+   "rdkit",
+   "rdkit.Chem",
+   "re",
+   "sys",
+   "traceback",
+   "warnings"
+  ]
+ },
+ {
+  "path": "requirements.txt",
+  "bytes": 2308,
+  "lines": 73,
+  "outline": [
+   "# ========== 核心框架 ==========",
+   "# ========== 3D可视化核心修复 ==========",
+   "# ========== 数据处理 ==========",
+   "# 实测本地环境 pandas 1.5.3 / numpy 1.26.4 全部 20 项单测通过，故下限取 1.5.3（兼容 2.x）",
+   "# ========== 化学信息学 ==========",
+   "# ⚠️ 切勿安装 PyPI 上的 \"bson\" 占位包（会顶掉 chembl 依赖的 pymongo.bson 导致 ChEMBL 失效）",
+   "# chembl 会自动引入 pymongo，提供真正的 bson 模块",
+   "# ========== PyTorch 生态 ==========",
+   "# --extra-index-url 必须放在需要它的包之前（uv 兼容）",
+   "# PyTorch Geometric（从官方 PyPI 获取，其 setup.py 会自动拉 torch-scatter 等依赖）",
+   "# ========== 其他依赖 ==========",
+   "# ========== 蛋白-配体相互作用分析 ==========",
+   "# plip 依赖 openbabel Python 绑定（需从源码编译 SWIG），Streamlit Cloud 无法构建",
+   "# 本地开发请手动安装: pip install plip",
+   "# plip>=2.3.0",
+   "# ========== 激酶结合模式相似性 (KLIFS REST API) ==========",
+   "# ========== 报告生成 ==========",
+   "# ========== 分子对接 ==========",
+   "# openbabel Python 绑定同 plip 一样需 SWIG 编译，云端不可用",
+   "# 本地开发请手动安装: pip install openbabel",
+   "# openbabel>=3.1.0",
+   "# ========== 分子动力学模拟 (OpenMM) ==========",
+   "# ⚠️ 仅限本地 conda 环境使用，Streamlit Cloud 无法安装",
+   "# 本地安装: conda install -c conda-forge openmm openmmforcefields openff-toolkit pdbfixer mdtraj",
+   "# openmm>=8.0"
+  ]
+ },
+ {
+  "path": "rf_egfr_model_final.pkl",
+  "bytes": 25394713
+ },
+ {
+  "path": "run_md_worker.py",
+  "bytes": 8195,
+  "symbols": [
+   "write_progress:59",
+   "init_energy_log:68",
+   "append_energy_row:77",
+   "_sanitize_float:88",
+   "_sanitize_for_json:96",
+   "write_result:121",
+   "main:138",
+   "progress_cb:164"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "json",
+   "logging",
+   "math",
+   "md_utils",
+   "mdtraj",
+   "numpy",
+   "os",
+   "sys"
+  ]
+ },
+ {
+  "path": "scripts/ablation.py",
+  "bytes": 3889,
+  "symbols": [
+   "main:34",
+   "cv_eval:48"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "__future__",
+   "json",
+   "numpy",
+   "pandas",
+   "pathlib",
+   "sklearn.ensemble",
+   "sklearn.metrics",
+   "sklearn.model_selection",
+   "sys",
+   "train_rf_legacy_protocol"
+  ]
+ },
+ {
+  "path": "scripts/applicability_domain.py",
+  "bytes": 6230,
+  "symbols": [
+   "main:38"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "__future__",
+   "json",
+   "numpy",
+   "pandas",
+   "pathlib",
+   "rdkit",
+   "rdkit.Chem",
+   "sklearn.ensemble",
+   "sklearn.metrics",
+   "sklearn.model_selection",
+   "sys",
+   "time",
+   "train_rf_legacy_protocol"
+  ]
+ },
+ {
+  "path": "scripts/baselines.py",
+  "bytes": 5475,
+  "symbols": [
+   "main:40"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "__future__",
+   "json",
+   "numpy",
+   "pandas",
+   "pathlib",
+   "sklearn.dummy",
+   "sklearn.ensemble",
+   "sklearn.linear_model",
+   "sklearn.metrics",
+   "sklearn.model_selection",
+   "sklearn.naive_bayes",
+   "sklearn.pipeline",
+   "sklearn.preprocessing",
+   "sys",
+   "time",
+   "train_rf_legacy_protocol"
+  ]
+ },
+ {
+  "path": "scripts/calibration_analysis.py",
+  "bytes": 12566,
+  "symbols": [
+   "_log:66",
+   "_sha256_file:70",
+   "brier_score:78",
+   "reliability_bins:82",
+   "ece_from_bins:99",
+   "fit_calibrators:113",
+   "apply_platt:126",
+   "apply_isotonic:131",
+   "cross_fit_calibration:135",
+   "evaluate_block:152",
+   "main:169"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "__future__",
+   "datetime",
+   "hashlib",
+   "joblib",
+   "json",
+   "matplotlib",
+   "matplotlib.pyplot",
+   "numpy",
+   "pandas",
+   "pathlib",
+   "scipy.special",
+   "sklearn.ensemble",
+   "sklearn.isotonic",
+   "sklearn.linear_model",
+   "sklearn.metrics",
+   "sklearn.model_selection",
+   "sys",
+   "time",
+   "train_rf_legacy_protocol",
+   "typing"
+  ]
+ },
+ {
+  "path": "scripts/calibration_teach_lab.py",
+  "bytes": 3808,
+  "symbols": [
+   "reliability:38",
+   "main:50"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "argparse",
+   "json",
+   "numpy",
+   "pandas",
+   "pathlib",
+   "sklearn.ensemble",
+   "sklearn.model_selection",
+   "sys",
+   "train_rf_legacy_protocol",
+   "utils.teach_lab"
+  ]
+ },
+ {
+  "path": "scripts/check_protected_files.py",
+  "bytes": 1705,
+  "symbols": [
+   "protected_paths:17",
+   "main:26"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "__future__",
+   "argparse",
+   "pathlib",
+   "subprocess"
+  ]
+ },
+ {
+  "path": "scripts/external_validation.py",
+  "bytes": 10856,
+  "symbols": [
+   "_sha256_file:54",
+   "canon:62",
+   "fetch_full_universe:72",
+   "main:141",
+   "complement:153"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "__future__",
+   "datetime",
+   "hashlib",
+   "json",
+   "math",
+   "numpy",
+   "pandas",
+   "pathlib",
+   "rdkit",
+   "requests",
+   "sklearn.ensemble",
+   "sklearn.metrics",
+   "sys",
+   "time",
+   "train_rf_legacy_protocol"
+  ]
+ },
+ {
+  "path": "scripts/failure_cases.py",
+  "bytes": 5716,
+  "symbols": [
+   "murcko:42",
+   "main:53",
+   "top_cases:83",
+   "desc_range:117"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "__future__",
+   "collections",
+   "json",
+   "numpy",
+   "pandas",
+   "pathlib",
+   "rdkit",
+   "rdkit.Chem.Scaffolds",
+   "sklearn.ensemble",
+   "sklearn.model_selection",
+   "sys",
+   "train_rf_legacy_protocol",
+   "typing"
+  ]
+ },
+ {
+  "path": "scripts/gnn_ablation.py",
+  "bytes": 7420,
+  "symbols": [
+   "build_model:61",
+   "train_eval:92",
+   "main:139",
+   "FlexGCN:67",
+   "__init__:68",
+   "forward:77"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "__future__",
+   "json",
+   "numpy",
+   "os",
+   "pandas",
+   "pathlib",
+   "sklearn.metrics",
+   "sklearn.model_selection",
+   "sys",
+   "time",
+   "torch",
+   "torch.nn",
+   "torch.nn.functional",
+   "torch_geometric.loader",
+   "torch_geometric.nn",
+   "typing",
+   "utils.teach_lab",
+   "warnings"
+  ]
+ },
+ {
+  "path": "scripts/scaffold_split_multiseed.py",
+  "bytes": 12323,
+  "symbols": [
+   "_log:70",
+   "_sha256_file:74",
+   "murcko_scaffolds:82",
+   "scaffold_split:102",
+   "train_eval:133",
+   "main:163"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "__future__",
+   "argparse",
+   "collections",
+   "datetime",
+   "hashlib",
+   "json",
+   "numpy",
+   "pandas",
+   "pathlib",
+   "random",
+   "rdkit",
+   "rdkit.Chem.Scaffolds",
+   "sklearn.ensemble",
+   "sklearn.metrics",
+   "sys",
+   "time",
+   "train_rf_legacy_protocol",
+   "typing"
+  ]
+ },
+ {
+  "path": "scripts/train_gnn.py",
+  "bytes": 26509,
+  "symbols": [
+   "_log:96",
+   "_section:100",
+   "_rel:107",
+   "_sha256_of_file:114",
+   "_sha256_of_df:122",
+   "_metrics:132",
+   "build_model:174",
+   "set_seed:207",
+   "train_one_fold:219",
+   "_eval_loader:282",
+   "main:308",
+   "_compare_legacy:606",
+   "_pkg:646",
+   "GCNModel:180",
+   "__init__:181",
+   "forward:191"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "__future__",
+   "argparse",
+   "datetime",
+   "hashlib",
+   "importlib.metadata",
+   "json",
+   "numpy",
+   "os",
+   "pandas",
+   "pathlib",
+   "platform",
+   "random",
+   "sklearn.metrics",
+   "sklearn.model_selection",
+   "sys",
+   "time",
+   "torch",
+   "torch.nn",
+   "torch.nn.functional",
+   "torch_geometric",
+   "torch_geometric.loader",
+   "torch_geometric.nn",
+   "traceback",
+   "typing",
+   "utils.teach_lab",
+   "warnings"
+  ]
+ },
+ {
+  "path": "scripts/train_rf.py",
+  "bytes": 26771,
+  "symbols": [
+   "_log:96",
+   "_section:100",
+   "_rel:107",
+   "_sha256_of_file:115",
+   "_sha256_of_df:123",
+   "compute_features_deployed:137",
+   "fetch_snapshot:198",
+   "_safe_pkg_version:270",
+   "clean_data:282",
+   "_metrics:301",
+   "cross_validate_rf:328",
+   "final_test:376",
+   "_compare_legacy:414",
+   "main:457",
+   "_delta:644"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "__future__",
+   "argparse",
+   "datetime",
+   "hashlib",
+   "importlib.metadata",
+   "joblib",
+   "json",
+   "numpy",
+   "pandas",
+   "pathlib",
+   "platform",
+   "rdkit",
+   "rdkit.Chem",
+   "sklearn.ensemble",
+   "sklearn.metrics",
+   "sklearn.model_selection",
+   "sys",
+   "time",
+   "traceback",
+   "typing",
+   "utils.teach_lab",
+   "warnings"
+  ]
+ },
+ {
+  "path": "scripts/train_rf_legacy_protocol.py",
+  "bytes": 17430,
+  "symbols": [
+   "_log:94",
+   "_section:98",
+   "_rel:105",
+   "_sha256_file:112",
+   "compute_features:120",
+   "metrics_block:154",
+   "main:185",
+   "_mark:402"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "__future__",
+   "argparse",
+   "datetime",
+   "hashlib",
+   "joblib",
+   "json",
+   "numpy",
+   "pandas",
+   "pathlib",
+   "platform",
+   "rdkit",
+   "rdkit.Chem",
+   "sklearn.ensemble",
+   "sklearn.metrics",
+   "sklearn.model_selection",
+   "sys",
+   "time",
+   "traceback",
+   "typing",
+   "warnings"
+  ]
+ },
+ {
+  "path": "structure_viz.py",
+  "bytes": 2394,
+  "symbols": [
+   "StructureVisualizer:15",
+   "__init__:16",
+   "load_from_pdb_id:22",
+   "load_from_file:37",
+   "render_view:46"
+  ],
+  "ui_lines": [
+   6
+  ],
+  "imports": [
+   "input_validation",
+   "py3Dmol",
+   "requests",
+   "streamlit"
+  ]
+ },
+ {
+  "path": "task_runtime.py",
+  "bytes": 2428,
+  "symbols": [
+   "is_process_running:8",
+   "terminate_process:43",
+   "read_log_tail:57"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "ctypes",
+   "os",
+   "pathlib",
+   "subprocess"
+  ]
+ },
+ {
+  "path": "tests/test_ci_guard.py",
+  "bytes": 1348,
+  "symbols": [
+   "test_guard_allows_source_and_blocks_renamed_model:11",
+   "git:12"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "pathlib",
+   "subprocess",
+   "sys"
+  ]
+ },
+ {
+  "path": "tests/test_data_fetcher_import.py",
+  "bytes": 823,
+  "symbols": [
+   "test_data_fetcher_handles_chembl_import_error:5",
+   "fake_import:9"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "importlib.util",
+   "pathlib"
+  ]
+ },
+ {
+  "path": "tests/test_input_validation.py",
+  "bytes": 2780,
+  "symbols": [
+   "test_valid_csv_keeps_rows_columns_and_values:14",
+   "test_bad_csv_reports_actionable_error:26",
+   "test_csv_row_limit_and_custom_column:31",
+   "test_oversized_upload_rejected_before_read:37",
+   "test_bad_smiles:47",
+   "test_valid_smiles_and_structure_upload:51",
+   "test_pdb_id_rejects_paths_and_urls:59",
+   "test_numeric_parameters_and_model_upload:63",
+   "LargeUpload:38",
+   "getvalue:40"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "input_validation",
+   "io",
+   "pathlib",
+   "pytest",
+   "sys"
+  ]
+ },
+ {
+  "path": "tests/test_model_registry.py",
+  "bytes": 3178,
+  "symbols": [
+   "_load:33",
+   "test_rf_registry_matches_artifact:40",
+   "test_gnn_registry_matches_artifact:52",
+   "test_registry_values_sane:64",
+   "test_original_claims_unchanged:75"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "json",
+   "model_registry",
+   "pathlib",
+   "pytest",
+   "sys"
+  ]
+ },
+ {
+  "path": "tests/test_page_boundaries.py",
+  "bytes": 5194,
+  "symbols": [
+   "offline:16",
+   "test_smina_missing_shows_install_guidance:22",
+   "test_openmm_missing_shows_install_guidance:33",
+   "test_plip_missing_is_displayed_without_traceback:42",
+   "test_pipeline_csv_page_handles_bad_and_single_row_uploads:61",
+   "test_structure_timeout_clears_previous_data_and_blocks_bad_id:76",
+   "test_corrupt_pdb_upload_page_shows_error:89",
+   "test_md_page_clears_dead_worker_lock_with_stale_progress:105",
+   "reject_network:17",
+   "missing_plip:45",
+   "timeout:79",
+   "CorruptUpload:92"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "importlib",
+   "io",
+   "json",
+   "pages",
+   "pathlib",
+   "pytest",
+   "requests",
+   "streamlit.testing.v1",
+   "structure_viz",
+   "subprocess",
+   "sys"
+  ]
+ },
+ {
+  "path": "tests/test_predictors_deterministic.py",
+  "bytes": 4644,
+  "symbols": [
+   "_all_predictor_instances:31",
+   "test_determinism_same_input_same_output:45",
+   "test_all_tiers_deterministic_both_molecules:59",
+   "test_probability_bounds_and_success:67",
+   "test_honest_tier_labels:75",
+   "test_invalid_input_still_errors:91",
+   "test_no_hash_in_predictor_sources:99"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "fallback_predictor",
+   "minimal_predictor",
+   "pathlib",
+   "pytest",
+   "real_predictor",
+   "sys"
+  ]
+ },
+ {
+  "path": "tests/test_remaining_modules.py",
+  "bytes": 2413,
+  "symbols": [
+   "test_batch_filter_keeps_invalid_smiles_aligned:17",
+   "test_gnn_batch_predict_validates_batch_size_and_empty_input:28",
+   "test_structure_visualizer_handles_timeout_and_bad_upload:39",
+   "test_md_simulation_rejects_nonpositive_parameters:62",
+   "test_md_dependency_probe_is_cached:71",
+   "fake_get:44",
+   "BadUpload:53",
+   "fail_import:77",
+   "getvalue:56"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "__future__",
+   "builtins",
+   "chem_filter",
+   "gnn_predictor",
+   "md_utils",
+   "pandas",
+   "pathlib",
+   "pytest",
+   "structure_viz",
+   "sys",
+   "types"
+  ]
+ },
+ {
+  "path": "tests/test_task_runtime.py",
+  "bytes": 2210,
+  "symbols": [
+   "test_invalid_pid_is_never_running:15",
+   "test_cancel_waits_for_real_child_process:19",
+   "test_cancel_kills_and_reaps_unresponsive_worker:34",
+   "test_progress_file_does_not_keep_dead_worker_alive:53",
+   "test_log_reader_limits_bytes_and_handles_partial_utf8:60"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "os",
+   "pathlib",
+   "pytest",
+   "subprocess",
+   "sys",
+   "task_runtime"
+  ]
+ },
+ {
+  "path": "tests/test_teach_lab.py",
+  "bytes": 16479,
+  "symbols": [
+   "_load_teach_lab:29",
+   "_require_rdkit:55",
+   "_require_torch:61",
+   "raw_df:95",
+   "_synthetic_descriptor_frame:102",
+   "gnn_df:126",
+   "test_clean_activity_data_returns_five_stages:135",
+   "test_clean_activity_data_stage_counts:152",
+   "test_dedup_counts_only_identical_smiles_strings:178",
+   "test_canonicalization_and_invalid_smiles_counted_in_stage_3:188",
+   "test_threshold_stage_drops_middle_zone:206",
+   "test_clean_activity_data_rejects_bad_input:221",
+   "test_data_stage_retention:229",
+   "test_compute_descriptors_keys_and_order:238",
+   "test_compute_descriptors_invalid_smiles_returns_none:254",
+   "test_pic50_from_nm:264",
+   "test_pic50_from_nm_non_positive_is_nan:270",
+   "test_train_rf_model_two_classes:278",
+   "test_train_rf_model_single_class_raises:300",
+   "test_smiles_to_graph_atom_feature_dim_is_13:315",
+   "test_smiles_to_graph_invalid_smiles_raises:331",
+   "test_teach_gcn_module_names_and_shapes:337",
+   "test_teach_gcn_forward_output_shape:354",
+   "test_train_gnn_model_three_epochs:368",
+   "test_train_gnn_model_single_class_raises:394",
+   "epoch_callback:372"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "importlib.util",
+   "math",
+   "numpy",
+   "pandas",
+   "pathlib",
+   "pytest",
+   "sys",
+   "utils.teach_lab"
+  ]
+ },
+ {
+  "path": "utils/__init__.py",
+  "bytes": 429,
+  "symbols": [],
+  "ui_lines": [],
+  "imports": [
+   "cluster_engine",
+   "data_fetcher",
+   "pipeline"
+  ]
+ },
+ {
+  "path": "utils/batch_docking_utils.py",
+  "bytes": 13579,
+  "symbols": [
+   "batch_prepare_ligands:36",
+   "dock_single_ligand:90",
+   "batch_dock:155",
+   "generate_comparison_stats:249",
+   "run_batch_docking:295",
+   "cleanup_batch_docking:443",
+   "_dock_progress:399"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "concurrent.futures",
+   "docking_utils",
+   "logging",
+   "os",
+   "pandas",
+   "pathlib",
+   "shutil",
+   "tempfile",
+   "typing"
+  ]
+ },
+ {
+  "path": "utils/cluster_engine.py",
+  "bytes": 10487,
+  "symbols": [
+   "ClusterResult:19",
+   "ClusteringSummary:46",
+   "ClusterEngine:69",
+   "__init__:93",
+   "_get_generator:104",
+   "_tanimoto_distance_matrix:115",
+   "cluster:143",
+   "get_cluster_centers:231",
+   "get_representative_subset:239"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "dataclasses",
+   "logging",
+   "rdkit",
+   "rdkit.Chem",
+   "rdkit.ML.Cluster",
+   "typing"
+  ]
+ },
+ {
+  "path": "utils/data_fetcher.py",
+  "bytes": 18001,
+  "symbols": [
+   "CompoundRecord:29",
+   "FetchResult:62",
+   "DataFetcher:91",
+   "__init__:106",
+   "fetch_by_target:125",
+   "fetch_similar_by_smiles:365"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "chembl_webresource_client.new_client",
+   "dataclasses",
+   "logging",
+   "math",
+   "pandas",
+   "requests",
+   "time",
+   "typing",
+   "urllib.parse"
+  ]
+ },
+ {
+  "path": "utils/knime_export_utils.py",
+  "bytes": 6332,
+  "symbols": [
+   "_infer_module:50",
+   "KNIMEExporter:65",
+   "__init__:68",
+   "_normalize_smiles_col:76",
+   "to_csv_bytes:90",
+   "to_workflow_zip:95",
+   "_build_metadata:111",
+   "_build_knime_desc:128"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "datetime",
+   "io",
+   "json",
+   "logging",
+   "os",
+   "pandas",
+   "re",
+   "typing",
+   "zipfile"
+  ]
+ },
+ {
+  "path": "utils/mmgbsa_utils.py",
+  "bytes": 15404,
+  "symbols": [
+   "get_ligand_indices:58",
+   "_build_cached_gb_system:81",
+   "_get_frame_energy:178",
+   "run_mmgbsa:205"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "logging",
+   "mdtraj",
+   "numpy",
+   "openmm",
+   "openmm.app.internal.customgbforces",
+   "os",
+   "sys"
+  ]
+ },
+ {
+  "path": "utils/molecular_generation_utils.py",
+  "bytes": 22153,
+  "symbols": [
+   "CharRNN:117",
+   "_build_vocab:161",
+   "_smiles_to_tensor:172",
+   "_collate_sequences:188",
+   "MolecularGenerator:212",
+   "__init__:127",
+   "forward:148",
+   "__init__:226",
+   "_init_vocab:238",
+   "_encode:246",
+   "_decode:251",
+   "train_many:263",
+   "fine_tune:378",
+   "_extend_vocab:456",
+   "generate:486",
+   "save_model:593",
+   "load_model:606"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "collections",
+   "json",
+   "logging",
+   "numpy",
+   "os",
+   "random",
+   "rdkit",
+   "torch",
+   "torch.nn",
+   "torch.optim",
+   "torch.utils.data",
+   "typing"
+  ]
+ },
+ {
+  "path": "utils/pipeline.py",
+  "bytes": 25542,
+  "symbols": [
+   "SingleMoleculeResult:18",
+   "Pipeline:82",
+   "to_dict:37",
+   "__getitem__:41",
+   "get:45",
+   "__init__:89",
+   "_ensure_rf:100",
+   "_ensure_gnn:106",
+   "_ensure_adme:114",
+   "_ensure_substructure:119",
+   "_ensure_pharmacophore:125",
+   "_ensure_similarity:133",
+   "run_single_molecule:142",
+   "run_batch:414",
+   "generate_report:436",
+   "_generate_markdown_report:456",
+   "_generate_text_report:517",
+   "results_to_dataframe:534"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "chem_filter",
+   "chem_insight_safe",
+   "dataclasses",
+   "datetime",
+   "gnn_predictor",
+   "logging",
+   "os",
+   "pandas",
+   "pharmacophore_streamlit",
+   "real_predictor",
+   "sys",
+   "traceback",
+   "typing"
+  ]
+ },
+ {
+  "path": "utils/prediction_status.py",
+  "bytes": 3834,
+  "symbols": [
+   "render_prediction_status_bar:9",
+   "_show_export_dialog:47",
+   "_build_export_dataframe:77",
+   "export_dialog:50"
+  ],
+  "ui_lines": [
+   4,
+   30,
+   37,
+   41,
+   52,
+   53,
+   56,
+   57,
+   85
+  ],
+  "imports": [
+   "datetime",
+   "pandas",
+   "streamlit"
+  ]
+ },
+ {
+  "path": "utils/runtime_env.py",
+  "bytes": 4752,
+  "symbols": [
+   "_candidate_path_dirs:39",
+   "_apply_path:51",
+   "_apply_babel_env:69",
+   "ensure_conda_runtime_env:95"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "logging",
+   "os",
+   "sys",
+   "typing"
+  ]
+ },
+ {
+  "path": "utils/shap_utils.py",
+  "bytes": 13144,
+  "symbols": [
+   "_probe_shap:52",
+   "is_shap_available:78",
+   "_start_background_probe:88",
+   "get_shap_explainer:103",
+   "compute_shap_for_sample:132",
+   "plot_shap_waterfall:196",
+   "plot_shap_bar:249",
+   "plot_feature_importance_fallback:302",
+   "format_shap_insights:345",
+   "_run:91"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "logging",
+   "matplotlib.pyplot",
+   "numpy",
+   "os",
+   "shap",
+   "subprocess",
+   "sys",
+   "threading"
+  ]
+ },
+ {
+  "path": "utils/teach_lab.py",
+  "bytes": 56355,
+  "symbols": [
+   "_configure_chembl_client:134",
+   "DataStage:172",
+   "TrainingResult:199",
+   "get_teach_lab_status:231",
+   "canonicalize_smiles:250",
+   "_descriptor_functions:273",
+   "compute_descriptors:294",
+   "pic50_from_nm:322",
+   "fetch_target_activities:345",
+   "clean_activity_data:577",
+   "summarize_labels:737",
+   "train_rf_model:759",
+   "predict_smiles_rf:858",
+   "smiles_to_graph:953",
+   "build_graph_dataset:1020",
+   "_evaluate_gnn:1059",
+   "train_gnn_model:1096",
+   "predict_smiles_gnn:1242",
+   "predict_dataframe_rf:1285",
+   "predict_dataframe_gnn:1318",
+   "retention:190",
+   "auc_text:221",
+   "_notify:383",
+   "_report:611",
+   "TeachGCN:899",
+   "__init__:911",
+   "forward:925"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "chembl_webresource_client.new_client",
+   "chembl_webresource_client.settings",
+   "dataclasses",
+   "itertools",
+   "logging",
+   "math",
+   "numpy",
+   "pandas",
+   "rdkit",
+   "rdkit.Chem",
+   "sklearn.ensemble",
+   "sklearn.metrics",
+   "sklearn.model_selection",
+   "time",
+   "torch",
+   "torch.nn",
+   "torch.nn.functional",
+   "torch_geometric.data",
+   "torch_geometric.loader",
+   "torch_geometric.nn",
+   "typing"
+  ]
+ },
+ {
+  "path": "utils/uncertainty_utils.py",
+  "bytes": 6799,
+  "symbols": [
+   "predict_with_uncertainty:22",
+   "get_confidence_level:103",
+   "plot_uncertainty_distribution:139",
+   "format_uncertainty_summary:187"
+  ],
+  "ui_lines": [],
+  "imports": [
+   "matplotlib.pyplot",
+   "numpy"
+  ]
+ },
+ {
+  "path": "启动药尘光.bat",
+  "bytes": 4186
+ }
+]

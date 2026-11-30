@@ -1,0 +1,1009 @@
+{
+  "assays": [
+    {
+      "assay": "CHEMBL5546057",
+      "calibrated": {
+        "average_precision": null,
+        "balanced_accuracy": null,
+        "brier": 0.016142822162265015,
+        "ece10": 0.12646084363019305,
+        "fn": 0,
+        "fp": 0,
+        "n": 33,
+        "negative": 0,
+        "positive": 33,
+        "pr_baseline": 1.0,
+        "reliability_bins": [
+          {
+            "bin": 8,
+            "mean_score": 0.873539156369807,
+            "n": 33,
+            "positive_rate": 1.0
+          }
+        ],
+        "roc_auc": null,
+        "sensitivity": 1.0,
+        "specificity": null,
+        "tn": 0,
+        "tp": 33
+      },
+      "cohort": "initial",
+      "document": "CHEMBL5543120",
+      "eligible_molecules": 33,
+      "exclusions": {
+        "validity_or_duplicate_flag": 1
+      },
+      "historical_overlap": 0,
+      "raw": {
+        "average_precision": null,
+        "balanced_accuracy": null,
+        "brier": 0.0022923197722311346,
+        "ece10": 0.04126260338851579,
+        "fn": 0,
+        "fp": 0,
+        "n": 33,
+        "negative": 0,
+        "positive": 33,
+        "pr_baseline": 1.0,
+        "reliability_bins": [
+          {
+            "bin": 8,
+            "mean_score": 0.8947568307765683,
+            "n": 1,
+            "positive_rate": 1.0
+          },
+          {
+            "bin": 9,
+            "mean_score": 0.9607367892938253,
+            "n": 32,
+            "positive_rate": 1.0
+          }
+        ],
+        "roc_auc": null,
+        "sensitivity": 1.0,
+        "specificity": null,
+        "tn": 0,
+        "tp": 33
+      },
+      "records": 34,
+      "row_exclusions": {
+        "validity_or_duplicate_flag": 1
+      },
+      "year": 2024
+    },
+    {
+      "assay": "CHEMBL5737421",
+      "calibrated": {
+        "average_precision": null,
+        "balanced_accuracy": null,
+        "brier": null,
+        "ece10": null,
+        "fn": 0,
+        "fp": 0,
+        "n": 0,
+        "negative": 0,
+        "positive": 0,
+        "pr_baseline": null,
+        "reliability_bins": [],
+        "roc_auc": null,
+        "sensitivity": null,
+        "specificity": null,
+        "tn": 0,
+        "tp": 0
+      },
+      "cohort": "initial",
+      "document": "CHEMBL5728771",
+      "eligible_molecules": 0,
+      "exclusions": {
+        "ambiguous_structure_or_class_groups": 1,
+        "endpoint_unit_or_relation": 142,
+        "intermediate_groups": 46
+      },
+      "historical_overlap": 0,
+      "raw": {
+        "average_precision": null,
+        "balanced_accuracy": null,
+        "brier": null,
+        "ece10": null,
+        "fn": 0,
+        "fp": 0,
+        "n": 0,
+        "negative": 0,
+        "positive": 0,
+        "pr_baseline": null,
+        "reliability_bins": [],
+        "roc_auc": null,
+        "sensitivity": null,
+        "specificity": null,
+        "tn": 0,
+        "tp": 0
+      },
+      "records": 192,
+      "row_exclusions": {
+        "endpoint_unit_or_relation": 142
+      },
+      "year": 2021
+    },
+    {
+      "assay": "CHEMBL6083489",
+      "calibrated": {
+        "average_precision": null,
+        "balanced_accuracy": null,
+        "brier": 0.013148646155221272,
+        "ece10": 0.11466754621609931,
+        "fn": 0,
+        "fp": 0,
+        "n": 1,
+        "negative": 0,
+        "positive": 1,
+        "pr_baseline": 1.0,
+        "reliability_bins": [
+          {
+            "bin": 8,
+            "mean_score": 0.8853324537839007,
+            "n": 1,
+            "positive_rate": 1.0
+          }
+        ],
+        "roc_auc": null,
+        "sensitivity": 1.0,
+        "specificity": null,
+        "tn": 0,
+        "tp": 1
+      },
+      "cohort": "initial",
+      "document": "CHEMBL6083185",
+      "eligible_molecules": 1,
+      "exclusions": {
+        "validity_or_duplicate_flag": 6
+      },
+      "historical_overlap": 0,
+      "raw": {
+        "average_precision": null,
+        "balanced_accuracy": null,
+        "brier": 0.0002895937908398439,
+        "ece10": 0.01701745547488942,
+        "fn": 0,
+        "fp": 0,
+        "n": 1,
+        "negative": 0,
+        "positive": 1,
+        "pr_baseline": 1.0,
+        "reliability_bins": [
+          {
+            "bin": 9,
+            "mean_score": 0.9829825445251106,
+            "n": 1,
+            "positive_rate": 1.0
+          }
+        ],
+        "roc_auc": null,
+        "sensitivity": 1.0,
+        "specificity": null,
+        "tn": 0,
+        "tp": 1
+      },
+      "records": 7,
+      "row_exclusions": {
+        "validity_or_duplicate_flag": 6
+      },
+      "year": 2024
+    },
+    {
+      "assay": "CHEMBL6096527",
+      "calibrated": {
+        "average_precision": null,
+        "balanced_accuracy": null,
+        "brier": null,
+        "ece10": null,
+        "fn": 0,
+        "fp": 0,
+        "n": 0,
+        "negative": 0,
+        "positive": 0,
+        "pr_baseline": null,
+        "reliability_bins": [],
+        "roc_auc": null,
+        "sensitivity": null,
+        "specificity": null,
+        "tn": 0,
+        "tp": 0
+      },
+      "cohort": "initial",
+      "document": "CHEMBL6092226",
+      "eligible_molecules": 0,
+      "exclusions": {
+        "endpoint_unit_or_relation": 11
+      },
+      "historical_overlap": 1,
+      "raw": {
+        "average_precision": null,
+        "balanced_accuracy": null,
+        "brier": null,
+        "ece10": null,
+        "fn": 0,
+        "fp": 0,
+        "n": 0,
+        "negative": 0,
+        "positive": 0,
+        "pr_baseline": null,
+        "reliability_bins": [],
+        "roc_auc": null,
+        "sensitivity": null,
+        "specificity": null,
+        "tn": 0,
+        "tp": 0
+      },
+      "records": 18,
+      "row_exclusions": {
+        "endpoint_unit_or_relation": 11
+      },
+      "year": 2024
+    },
+    {
+      "assay": "CHEMBL6127512",
+      "calibrated": {
+        "average_precision": null,
+        "balanced_accuracy": null,
+        "brier": 0.017336474877581682,
+        "ece10": 0.1312033090496526,
+        "fn": 0,
+        "fp": 0,
+        "n": 14,
+        "negative": 0,
+        "positive": 14,
+        "pr_baseline": 1.0,
+        "reliability_bins": [
+          {
+            "bin": 8,
+            "mean_score": 0.8687966909503474,
+            "n": 14,
+            "positive_rate": 1.0
+          }
+        ],
+        "roc_auc": null,
+        "sensitivity": 1.0,
+        "specificity": null,
+        "tn": 0,
+        "tp": 14
+      },
+      "cohort": "initial",
+      "document": "CHEMBL6127025",
+      "eligible_molecules": 14,
+      "exclusions": {
+        "ambiguous_structure_or_class_groups": 1
+      },
+      "historical_overlap": 0,
+      "raw": {
+        "average_precision": null,
+        "balanced_accuracy": null,
+        "brier": 0.00305085356630787,
+        "ece10": 0.051099435860040836,
+        "fn": 0,
+        "fp": 0,
+        "n": 14,
+        "negative": 0,
+        "positive": 14,
+        "pr_baseline": 1.0,
+        "reliability_bins": [
+          {
+            "bin": 8,
+            "mean_score": 0.8911118470285172,
+            "n": 1,
+            "positive_rate": 1.0
+          },
+          {
+            "bin": 9,
+            "mean_score": 0.9533458500716085,
+            "n": 13,
+            "positive_rate": 1.0
+          }
+        ],
+        "roc_auc": null,
+        "sensitivity": 1.0,
+        "specificity": null,
+        "tn": 0,
+        "tp": 14
+      },
+      "records": 16,
+      "row_exclusions": {},
+      "year": 2024
+    },
+    {
+      "assay": "CHEMBL6179679",
+      "calibrated": {
+        "average_precision": null,
+        "balanced_accuracy": null,
+        "brier": 0.019717168348887974,
+        "ece10": 0.137330042209895,
+        "fn": 0,
+        "fp": 0,
+        "n": 20,
+        "negative": 0,
+        "positive": 20,
+        "pr_baseline": 1.0,
+        "reliability_bins": [
+          {
+            "bin": 7,
+            "mean_score": 0.7753266185889277,
+            "n": 1,
+            "positive_rate": 1.0
+          },
+          {
+            "bin": 8,
+            "mean_score": 0.8672669756427985,
+            "n": 19,
+            "positive_rate": 1.0
+          }
+        ],
+        "roc_auc": null,
+        "sensitivity": 1.0,
+        "specificity": null,
+        "tn": 0,
+        "tp": 20
+      },
+      "cohort": "initial",
+      "document": "CHEMBL6177958",
+      "eligible_molecules": 20,
+      "exclusions": {
+        "validity_or_duplicate_flag": 1
+      },
+      "historical_overlap": 0,
+      "raw": {
+        "average_precision": null,
+        "balanced_accuracy": null,
+        "brier": 0.0061162967952356736,
+        "ece10": 0.059534850273477005,
+        "fn": 0,
+        "fp": 0,
+        "n": 20,
+        "negative": 0,
+        "positive": 20,
+        "pr_baseline": 1.0,
+        "reliability_bins": [
+          {
+            "bin": 8,
+            "mean_score": 0.8545397516654715,
+            "n": 4,
+            "positive_rate": 1.0
+          },
+          {
+            "bin": 9,
+            "mean_score": 0.9619464992417859,
+            "n": 16,
+            "positive_rate": 1.0
+          }
+        ],
+        "roc_auc": null,
+        "sensitivity": 1.0,
+        "specificity": null,
+        "tn": 0,
+        "tp": 20
+      },
+      "records": 21,
+      "row_exclusions": {
+        "validity_or_duplicate_flag": 1
+      },
+      "year": 2025
+    },
+    {
+      "assay": "CHEMBL6183453",
+      "calibrated": {
+        "average_precision": null,
+        "balanced_accuracy": null,
+        "brier": 0.014740066353648057,
+        "ece10": 0.12124315045240175,
+        "fn": 0,
+        "fp": 0,
+        "n": 5,
+        "negative": 0,
+        "positive": 5,
+        "pr_baseline": 1.0,
+        "reliability_bins": [
+          {
+            "bin": 8,
+            "mean_score": 0.8787568495475983,
+            "n": 5,
+            "positive_rate": 1.0
+          }
+        ],
+        "roc_auc": null,
+        "sensitivity": 1.0,
+        "specificity": null,
+        "tn": 0,
+        "tp": 5
+      },
+      "cohort": "initial",
+      "document": "CHEMBL6182847",
+      "eligible_molecules": 5,
+      "exclusions": {
+        "endpoint_unit_or_relation": 1
+      },
+      "historical_overlap": 0,
+      "raw": {
+        "average_precision": null,
+        "balanced_accuracy": null,
+        "brier": 0.0011441671364660982,
+        "ece10": 0.031045085417180096,
+        "fn": 0,
+        "fp": 0,
+        "n": 5,
+        "negative": 0,
+        "positive": 5,
+        "pr_baseline": 1.0,
+        "reliability_bins": [
+          {
+            "bin": 9,
+            "mean_score": 0.9689549145828199,
+            "n": 5,
+            "positive_rate": 1.0
+          }
+        ],
+        "roc_auc": null,
+        "sensitivity": 1.0,
+        "specificity": null,
+        "tn": 0,
+        "tp": 5
+      },
+      "records": 6,
+      "row_exclusions": {
+        "endpoint_unit_or_relation": 1
+      },
+      "year": 2025
+    },
+    {
+      "assay": "CHEMBL6184534",
+      "calibrated": {
+        "average_precision": null,
+        "balanced_accuracy": null,
+        "brier": null,
+        "ece10": null,
+        "fn": 0,
+        "fp": 0,
+        "n": 0,
+        "negative": 0,
+        "positive": 0,
+        "pr_baseline": null,
+        "reliability_bins": [],
+        "roc_auc": null,
+        "sensitivity": null,
+        "specificity": null,
+        "tn": 0,
+        "tp": 0
+      },
+      "cohort": "initial",
+      "document": "CHEMBL6182879",
+      "eligible_molecules": 0,
+      "exclusions": {
+        "endpoint_unit_or_relation": 3,
+        "validity_or_duplicate_flag": 1
+      },
+      "historical_overlap": 1,
+      "raw": {
+        "average_precision": null,
+        "balanced_accuracy": null,
+        "brier": null,
+        "ece10": null,
+        "fn": 0,
+        "fp": 0,
+        "n": 0,
+        "negative": 0,
+        "positive": 0,
+        "pr_baseline": null,
+        "reliability_bins": [],
+        "roc_auc": null,
+        "sensitivity": null,
+        "specificity": null,
+        "tn": 0,
+        "tp": 0
+      },
+      "records": 14,
+      "row_exclusions": {
+        "endpoint_unit_or_relation": 3,
+        "validity_or_duplicate_flag": 1
+      },
+      "year": 2025
+    },
+    {
+      "assay": "CHEMBL5141216",
+      "calibrated": {
+        "average_precision": 0.6097582972582972,
+        "balanced_accuracy": 0.5,
+        "brier": 0.41367929038742796,
+        "ece10": 0.40991510549403604,
+        "fn": 0,
+        "fp": 7,
+        "n": 13,
+        "negative": 7,
+        "positive": 6,
+        "pr_baseline": 0.46153846153846156,
+        "reliability_bins": [
+          {
+            "bin": 8,
+            "mean_score": 0.8714535670324975,
+            "n": 13,
+            "positive_rate": 0.46153846153846156
+          }
+        ],
+        "roc_auc": 0.6666666666666667,
+        "sensitivity": 1.0,
+        "specificity": 0.0,
+        "tn": 0,
+        "tp": 6
+      },
+      "cohort": "stress",
+      "document": "CHEMBL5137066",
+      "eligible_molecules": 13,
+      "exclusions": {
+        "ambiguous_structure_or_class_groups": 1,
+        "endpoint_unit_or_relation": 3,
+        "intermediate_groups": 9
+      },
+      "historical_overlap": 0,
+      "raw": {
+        "average_precision": 0.6097582972582972,
+        "balanced_accuracy": 0.5,
+        "brier": 0.4855836950414173,
+        "ece10": 0.49253357809662723,
+        "fn": 0,
+        "fp": 7,
+        "n": 13,
+        "negative": 7,
+        "positive": 6,
+        "pr_baseline": 0.46153846153846156,
+        "reliability_bins": [
+          {
+            "bin": 9,
+            "mean_score": 0.9540720396350888,
+            "n": 13,
+            "positive_rate": 0.46153846153846156
+          }
+        ],
+        "roc_auc": 0.6666666666666667,
+        "sensitivity": 1.0,
+        "specificity": 0.0,
+        "tn": 0,
+        "tp": 6
+      },
+      "records": 27,
+      "row_exclusions": {
+        "endpoint_unit_or_relation": 3
+      },
+      "year": 2022
+    },
+    {
+      "assay": "CHEMBL5509029",
+      "calibrated": {
+        "average_precision": 0.14285714285714285,
+        "balanced_accuracy": 0.5,
+        "brier": 0.5507471724165933,
+        "ece10": 0.7027093568320014,
+        "fn": 0,
+        "fp": 16,
+        "n": 17,
+        "negative": 16,
+        "positive": 1,
+        "pr_baseline": 0.058823529411764705,
+        "reliability_bins": [
+          {
+            "bin": 6,
+            "mean_score": 0.647501915928791,
+            "n": 3,
+            "positive_rate": 0.0
+          },
+          {
+            "bin": 7,
+            "mean_score": 0.7494167828217637,
+            "n": 8,
+            "positive_rate": 0.125
+          },
+          {
+            "bin": 8,
+            "mean_score": 0.8347031759639233,
+            "n": 6,
+            "positive_rate": 0.0
+          }
+        ],
+        "roc_auc": 0.625,
+        "sensitivity": 1.0,
+        "specificity": 0.0,
+        "tn": 0,
+        "tp": 1
+      },
+      "cohort": "stress",
+      "document": "CHEMBL5506008",
+      "eligible_molecules": 17,
+      "exclusions": {
+        "endpoint_unit_or_relation": 15
+      },
+      "historical_overlap": 0,
+      "raw": {
+        "average_precision": 0.14285714285714285,
+        "balanced_accuracy": 0.5,
+        "brier": 0.5978040008427827,
+        "ece10": 0.7332525133621912,
+        "fn": 0,
+        "fp": 16,
+        "n": 17,
+        "negative": 16,
+        "positive": 1,
+        "pr_baseline": 0.058823529411764705,
+        "reliability_bins": [
+          {
+            "bin": 6,
+            "mean_score": 0.6355098776891335,
+            "n": 2,
+            "positive_rate": 0.0
+          },
+          {
+            "bin": 7,
+            "mean_score": 0.754199953513585,
+            "n": 8,
+            "positive_rate": 0.0
+          },
+          {
+            "bin": 8,
+            "mean_score": 0.8379450501036846,
+            "n": 4,
+            "positive_rate": 0.25
+          },
+          {
+            "bin": 9,
+            "mean_score": 0.9362977144185215,
+            "n": 3,
+            "positive_rate": 0.0
+          }
+        ],
+        "roc_auc": 0.625,
+        "sensitivity": 1.0,
+        "specificity": 0.0,
+        "tn": 0,
+        "tp": 1
+      },
+      "records": 32,
+      "row_exclusions": {
+        "endpoint_unit_or_relation": 15
+      },
+      "year": 2024
+    },
+    {
+      "assay": "CHEMBL5738864",
+      "calibrated": {
+        "average_precision": 0.6386936572062767,
+        "balanced_accuracy": 0.5,
+        "brier": 0.23300725576127027,
+        "ece10": 0.1628553667567226,
+        "fn": 0,
+        "fp": 8,
+        "n": 28,
+        "negative": 8,
+        "positive": 20,
+        "pr_baseline": 0.7142857142857143,
+        "reliability_bins": [
+          {
+            "bin": 8,
+            "mean_score": 0.8771410810424369,
+            "n": 28,
+            "positive_rate": 0.7142857142857143
+          }
+        ],
+        "roc_auc": 0.3375,
+        "sensitivity": 1.0,
+        "specificity": 0.0,
+        "tn": 0,
+        "tp": 20
+      },
+      "cohort": "stress",
+      "document": "CHEMBL5729517",
+      "eligible_molecules": 28,
+      "exclusions": {
+        "endpoint_unit_or_relation": 95,
+        "intermediate_groups": 18
+      },
+      "historical_overlap": 0,
+      "raw": {
+        "average_precision": 0.6386936572062767,
+        "balanced_accuracy": 0.5,
+        "brier": 0.27245487341923014,
+        "ece10": 0.25160433128259085,
+        "fn": 0,
+        "fp": 8,
+        "n": 28,
+        "negative": 8,
+        "positive": 20,
+        "pr_baseline": 0.7142857142857143,
+        "reliability_bins": [
+          {
+            "bin": 9,
+            "mean_score": 0.9658900455683052,
+            "n": 28,
+            "positive_rate": 0.7142857142857143
+          }
+        ],
+        "roc_auc": 0.3375,
+        "sensitivity": 1.0,
+        "specificity": 0.0,
+        "tn": 0,
+        "tp": 20
+      },
+      "records": 141,
+      "row_exclusions": {
+        "endpoint_unit_or_relation": 95
+      },
+      "year": 2023
+    }
+  ],
+  "calibrated": {
+    "average_precision": null,
+    "balanced_accuracy": null,
+    "brier": 0.01732843425678405,
+    "ece10": 0.13025638333430042,
+    "fn": 0,
+    "fp": 0,
+    "n": 71,
+    "negative": 0,
+    "positive": 71,
+    "pr_baseline": 1.0,
+    "reliability_bins": [
+      {
+        "bin": 7,
+        "mean_score": 0.7753266185889277,
+        "n": 1,
+        "positive_rate": 1.0
+      },
+      {
+        "bin": 8,
+        "mean_score": 0.8710924309239392,
+        "n": 70,
+        "positive_rate": 1.0
+      }
+    ],
+    "roc_auc": null,
+    "sensitivity": 1.0,
+    "specificity": null,
+    "tn": 0,
+    "tp": 71
+  },
+  "calibration": {
+    "intercept": -2.292592786342255,
+    "method": "regularized sigmoid of frozen forest score",
+    "prior": 0.8682228915662651,
+    "slope": 4.411593064180918
+  },
+  "calibration_n": 278,
+  "coverage": 0.5915492957746479,
+  "domain_calibrated": {
+    "average_precision": null,
+    "balanced_accuracy": null,
+    "brier": 0.01599858716016826,
+    "ece10": 0.12595161471548355,
+    "fn": 0,
+    "fp": 0,
+    "n": 42,
+    "negative": 0,
+    "positive": 42,
+    "pr_baseline": 1.0,
+    "reliability_bins": [
+      {
+        "bin": 8,
+        "mean_score": 0.8740483852845164,
+        "n": 42,
+        "positive_rate": 1.0
+      }
+    ],
+    "roc_auc": null,
+    "sensitivity": 1.0,
+    "specificity": null,
+    "tn": 0,
+    "tp": 42
+  },
+  "excluded_cross_assay_rows": 2,
+  "external_n": 71,
+  "gates": {
+    "balanced_accuracy_at_least_065": false,
+    "both_classes_at_least_10": false,
+    "both_recalls_at_least_060": false,
+    "brier_improves_over_prior_and_no_worse_than_raw": false,
+    "in_domain_coverage_at_least_half": true
+  },
+  "model_sha256": "707854272871c945dbb4b6627e0a2d336cdd125c95cca3bb7bc1ef4e638a03da",
+  "outside_domain_calibrated": {
+    "average_precision": null,
+    "balanced_accuracy": null,
+    "brier": 0.01925441970705519,
+    "ece10": 0.13649087581672475,
+    "fn": 0,
+    "fp": 0,
+    "n": 29,
+    "negative": 0,
+    "positive": 29,
+    "pr_baseline": 1.0,
+    "reliability_bins": [
+      {
+        "bin": 7,
+        "mean_score": 0.7753266185889277,
+        "n": 1,
+        "positive_rate": 1.0
+      },
+      {
+        "bin": 8,
+        "mean_score": 0.8666584993830734,
+        "n": 28,
+        "positive_rate": 1.0
+      }
+    ],
+    "roc_auc": null,
+    "sensitivity": 1.0,
+    "specificity": null,
+    "tn": 0,
+    "tp": 29
+  },
+  "prior_baseline": {
+    "average_precision": null,
+    "balanced_accuracy": null,
+    "brier": 0.017365206307156326,
+    "ece10": 0.13177710843373502,
+    "fn": 0,
+    "fp": 0,
+    "n": 71,
+    "negative": 0,
+    "positive": 71,
+    "pr_baseline": 1.0,
+    "reliability_bins": [
+      {
+        "bin": 8,
+        "mean_score": 0.868222891566265,
+        "n": 71,
+        "positive_rate": 1.0
+      }
+    ],
+    "roc_auc": null,
+    "sensitivity": 1.0,
+    "specificity": null,
+    "tn": 0,
+    "tp": 71
+  },
+  "raw": {
+    "average_precision": null,
+    "balanced_accuracy": null,
+    "brier": 0.0034664180311005884,
+    "ece10": 0.04797130973157956,
+    "fn": 0,
+    "fp": 0,
+    "n": 71,
+    "negative": 0,
+    "positive": 71,
+    "pr_baseline": 1.0,
+    "reliability_bins": [
+      {
+        "bin": 8,
+        "mean_score": 0.867337947411162,
+        "n": 6,
+        "positive_rate": 1.0
+      },
+      {
+        "bin": 9,
+        "mean_score": 0.9598462973013981,
+        "n": 65,
+        "positive_rate": 1.0
+      }
+    ],
+    "roc_auc": null,
+    "sensitivity": 1.0,
+    "specificity": null,
+    "tn": 0,
+    "tp": 71
+  },
+  "route": "egfr_external",
+  "screening_gate_passed": false,
+  "stress": {
+    "calibrated": {
+      "average_precision": 0.6134208468836462,
+      "balanced_accuracy": 0.5,
+      "brier": 0.36663337702472776,
+      "ece10": 0.3764638914957711,
+      "fn": 0,
+      "fp": 31,
+      "n": 58,
+      "negative": 31,
+      "positive": 27,
+      "pr_baseline": 0.46551724137931033,
+      "reliability_bins": [
+        {
+          "bin": 6,
+          "mean_score": 0.647501915928791,
+          "n": 3,
+          "positive_rate": 0.0
+        },
+        {
+          "bin": 7,
+          "mean_score": 0.7494167828217637,
+          "n": 8,
+          "positive_rate": 0.125
+        },
+        {
+          "bin": 8,
+          "mean_score": 0.8701503339658349,
+          "n": 47,
+          "positive_rate": 0.5531914893617021
+        }
+      ],
+      "roc_auc": 0.7228195937873357,
+      "sensitivity": 1.0,
+      "specificity": 0.0,
+      "tn": 0,
+      "tp": 27
+    },
+    "domain_coverage": 0.10344827586206896,
+    "prior_baseline": {
+      "average_precision": 0.46551724137931033,
+      "balanced_accuracy": 0.5,
+      "brier": 0.41098278005040534,
+      "ece10": 0.40270565018695487,
+      "fn": 0,
+      "fp": 31,
+      "n": 58,
+      "negative": 31,
+      "positive": 27,
+      "pr_baseline": 0.46551724137931033,
+      "reliability_bins": [
+        {
+          "bin": 8,
+          "mean_score": 0.8682228915662652,
+          "n": 58,
+          "positive_rate": 0.46551724137931033
+        }
+      ],
+      "roc_auc": 0.5,
+      "sensitivity": 1.0,
+      "specificity": 0.0,
+      "tn": 0,
+      "tp": 27
+    },
+    "raw": {
+      "average_precision": 0.6134208468836462,
+      "balanced_accuracy": 0.5,
+      "brier": 0.4155860776828307,
+      "ece10": 0.44677845721251624,
+      "fn": 0,
+      "fp": 31,
+      "n": 58,
+      "negative": 31,
+      "positive": 27,
+      "pr_baseline": 0.46551724137931033,
+      "reliability_bins": [
+        {
+          "bin": 6,
+          "mean_score": 0.6355098776891335,
+          "n": 2,
+          "positive_rate": 0.0
+        },
+        {
+          "bin": 7,
+          "mean_score": 0.754199953513585,
+          "n": 8,
+          "positive_rate": 0.0
+        },
+        {
+          "bin": 8,
+          "mean_score": 0.8379450501036846,
+          "n": 4,
+          "positive_rate": 0.25
+        },
+        {
+          "bin": 9,
+          "mean_score": 0.9603807030550968,
+          "n": 44,
+          "positive_rate": 0.5909090909090909
+        }
+      ],
+      "roc_auc": 0.7228195937873357,
+      "sensitivity": 1.0,
+      "specificity": 0.0,
+      "tn": 0,
+      "tp": 27
+    }
+  },
+  "threshold": 0.5,
+  "train_n": 1328
+}

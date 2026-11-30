@@ -1,0 +1,40 @@
+[
+  {
+    "file": "network.zip",
+    "project": "6db29903daa445a18b048ab745470c10",
+    "task": "ca481716484a47e39a7478b6ce73a688",
+    "matched_outputs": [
+      "experiment.json",
+      "report.md",
+      "summary.json",
+      "tables/background_genes.csv",
+      "tables/compounds.csv",
+      "tables/disease.csv",
+      "tables/disease_audit.csv",
+      "tables/drug.csv",
+      "tables/drug_audit.csv",
+      "tables/enrichment.csv",
+      "tables/intersection.csv",
+      "tables/ppi_edges.csv",
+      "tables/ranking.csv",
+      "tables/raw.csv",
+      "tables/string_mapping.csv"
+    ],
+    "sources": 8,
+    "same_environment": true
+  },
+  {
+    "file": "redock.zip",
+    "project": "f0da557aa6db4d979ec6b6d2f45ffec4",
+    "task": "e727f54cd7114c03b7f14c3c9f2136e0",
+    "matched_outputs": [
+      "docking/ligand.pdbqt",
+      "docking/poses.pdbqt",
+      "docking/receptor.pdbqt",
+      "report.md",
+      "summary.json"
+    ],
+    "sources": 4,
+    "same_environment": true
+  }
+]
