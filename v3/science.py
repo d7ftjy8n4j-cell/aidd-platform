@@ -45,6 +45,11 @@ ROUTES = {
         "与 Hetionet DOID:9352 取交集",
         "核实 EGFR 标识后分析 CHEMBL50 参考结构",
     ],
+    "egfr_external": [
+        "核对固定模型与历史校准集",
+        "排除与历史分子重叠的整项测定",
+        "复算外部类别、概率校准及适用域指标",
+    ],
     "egfr_rf": [
         "核实人类 EGFR 与 IC50 单位",
         "按骨架分组划分样本并现场训练随机森林",
@@ -73,6 +78,7 @@ def versions() -> dict:
 
     paths = [
         ROOT / "model.py",
+        ROOT / "egfr_validation.py",
         ROOT / "network.py",
         ROOT / "redocking.py",
         PHARM / "lab/vina_worker.py",
@@ -178,6 +184,9 @@ def run(
             )
             return output
 
+    if route == "egfr_external":
+        from v3.egfr_validation import load_snapshots
+        load_snapshots(sources, offline)
     progress("核查人类靶点与记录的结构身份")
     target = json.loads(research.source(state, "chembl-target.json", TARGET))
     ids = [
@@ -219,6 +228,9 @@ def run(
         or meta["target_chembl_id"] != "CHEMBL203"
     ):
         raise ValueError("历史活性记录摘要或靶点不匹配")
+    if route == "egfr_external":
+        from v3.egfr_validation import evaluate
+        return evaluate(csv, sources, progress, encoded)
     if route == "egfr_rf":
         from v3.model import benchmark
 

@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 class Plan(BaseModel):
     model_config = ConfigDict(extra="forbid")
     route: Literal[
-        "herb_disease", "target", "egfr_rf", "network", "redock", "unsupported"
+        "herb_disease", "target", "egfr_rf", "egfr_external", "network", "redock", "unsupported"
     ]
     rationale: str = Field(min_length=1, max_length=600)
 
@@ -29,7 +29,7 @@ def propose(question: str) -> dict:
     }
     instruction = (
         "Select a route using propose_plan. For licorice (甘草) plus type 2 diabetes (糖尿病) choose herb_disease. "
-        "For the archived human EGFR reference compound alone choose target. For training or validating an EGFR random forest choose egfr_rf. Choose network for licorice and type 2 diabetes STRING or enrichment; choose redock only for DAPK1 5AUW quercetin redocking. Otherwise choose unsupported. "
+        "For the archived human EGFR reference compound alone choose target. For independent-assay EGFR validation, calibration or applicability domain choose egfr_external. For training or internal scaffold validation choose egfr_rf. Choose network for licorice and type 2 diabetes STRING or enrichment; choose redock only for DAPK1 5AUW quercetin redocking. Otherwise choose unsupported. "
         "Write a short reason. Only propose the plan."
     )
     body = {
@@ -91,6 +91,6 @@ def route_issue(question: str, plan: dict) -> str | None:
     )
     if herb and disease and network_requested and plan["route"] == "herb_disease":
         return "问题包含网络或富集分析，请审核包含 STRING 与 GO/KEGG 的路线。"
-    if herb and disease and plan["route"] in {"target", "egfr_rf", "redock"}:
+    if herb and disease and plan["route"] in {"target", "egfr_rf", "egfr_external", "redock"}:
         return "问题同时指定了甘草与糖尿病。当前路线跳过了两者的交集分析，请修改路线，或另建一个仅研究 EGFR 的项目。"
     return None
