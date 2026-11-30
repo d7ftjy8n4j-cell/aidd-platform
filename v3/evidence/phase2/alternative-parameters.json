@@ -1,0 +1,25 @@
+{
+  "background": "drug",
+  "collections": {
+    "GO": {
+      "annotated_input": 41,
+      "background_n": 183,
+      "q_lt_005": 0,
+      "tested": 2287
+    },
+    "KEGG": {
+      "annotated_input": 41,
+      "background_n": 173,
+      "q_lt_005": 0,
+      "tested": 255
+    }
+  },
+  "doid": "DOID:9352",
+  "edges": 57,
+  "herb": "甘草",
+  "input_genes": 42,
+  "isolated": 3,
+  "mapped": 42,
+  "ppi_min": 900,
+  "route": "network"
+}

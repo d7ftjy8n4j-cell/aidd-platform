@@ -46,8 +46,19 @@ def one() -> bool:
             **json.loads(row["review"]),
         }
         sources = {}
+        captures = {}
+        options = record.get("options", {})
+        if record["approved_plan"]["route"] == "redock":
+            from v3.structure_review import load
+
+            sources = load(record["project_id"], options["structure_snapshot"])
         outputs = run(
-            record["approved_plan"]["route"], sources, offline=False, progress=progress
+            record["approved_plan"]["route"],
+            sources,
+            offline=False,
+            progress=progress,
+            options=options,
+            captures=captures,
         )
         progress("归档并核对离线复算")
         with store.db() as c:
@@ -59,7 +70,7 @@ def one() -> bool:
                 )
             ]
         tmp.unlink(missing_ok=True)
-        archive.write(tmp, record, sources, outputs)
+        archive.write(tmp, record, sources, outputs, captures)
         archive.verify(tmp)
         with store.db() as c:
             if not c.execute(

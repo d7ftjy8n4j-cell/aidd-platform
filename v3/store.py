@@ -32,6 +32,7 @@ def db():
           CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id), review TEXT NOT NULL,
             status TEXT NOT NULL, message TEXT NOT NULL, created TEXT NOT NULL, archive TEXT);
           CREATE TABLE IF NOT EXISTS events(task TEXT NOT NULL REFERENCES tasks(id), stamp TEXT NOT NULL, message TEXT NOT NULL);
+          CREATE TABLE IF NOT EXISTS structures(project TEXT NOT NULL REFERENCES projects(id), snapshot TEXT NOT NULL, payload BLOB NOT NULL, PRIMARY KEY(project,snapshot));
           CREATE UNIQUE INDEX IF NOT EXISTS one_active ON tasks(project) WHERE status IN ('queued','running');
         """)
         conn.execute("BEGIN IMMEDIATE")
@@ -68,7 +69,7 @@ def project(key: str) -> dict:
         }
 
 
-def submit(key: str, plan: dict, reviewer: str) -> str:
+def submit(key: str, plan: dict, reviewer: str, options: dict | None = None) -> str:
     from v3.science import ROUTES
     from v3.planner import Plan, route_issue
 
@@ -78,6 +79,7 @@ def submit(key: str, plan: dict, reviewer: str) -> str:
     task = uuid4().hex
     review = {
         "approved_plan": plan,
+        "options": options or {},
         "reviewer": reviewer.strip(),
         "reviewed_utc": now(),
         "experiment_id": uuid4().hex,
@@ -91,6 +93,28 @@ def submit(key: str, plan: dict, reviewer: str) -> str:
         issue = route_issue(project_row["question"], plan)
         if issue:
             raise ValueError(issue)
+        options = options or {}
+        if plan["route"] == "redock":
+            snapshot = options.get("structure_snapshot")
+            if (
+                set(options) != {"structure_snapshot"}
+                or not c.execute(
+                    "SELECT 1 FROM structures WHERE project=? AND snapshot=?",
+                    (key, snapshot),
+                ).fetchone()
+            ):
+                raise ValueError("请先核对并确认当前项目的结构与口袋快照")
+        elif plan["route"] == "network":
+            minimum = options.get("ppi_min", 700)
+            if (
+                set(options) - {"ppi_min", "background"}
+                or type(minimum) is not int
+                or not 150 <= minimum <= 1000
+                or options.get("background", "library") not in {"library", "drug"}
+            ):
+                raise ValueError("PPI 阈值或富集背景无效")
+        elif options:
+            raise ValueError("当前路线不接受附加计算参数")
         try:
             c.execute(
                 "INSERT INTO tasks VALUES(?,?,?,?,?,?,NULL)",

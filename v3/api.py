@@ -13,7 +13,7 @@ from v3 import store
 from v3.planner import Plan, propose, route_issue
 from v3.science import ROOT, ROUTES
 
-app = FastAPI(title="YCG Research Studio", version="3.0-p0")
+app = FastAPI(title="YCG Research Studio", version="3.0-phase2")
 app.add_middleware(
     TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]"]
 )
@@ -39,9 +39,17 @@ class ProjectInput(BaseModel):
     manual_plan: Plan | None = None
 
 
+class Options(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ppi_min: int | None = Field(default=None, strict=True, ge=150, le=1000)
+    background: Literal["library", "drug"] | None = None
+    structure_snapshot: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+
+
 class Approval(BaseModel):
     model_config = ConfigDict(extra="forbid")
     plan: Plan
+    options: Options | None = None
     reviewer: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
     ]
@@ -91,10 +99,29 @@ def project(key: str):
         raise HTTPException(404, "项目不存在") from exc
 
 
+@app.post("/api/projects/{key}/structures")
+def prepare_structures(key: str):
+    from v3.structure_review import prepare
+    from requests import RequestException
+
+    project(key)
+    try:
+        return prepare(key)
+    except (ValueError, KeyError, RequestException, IndexError, UnicodeError) as exc:
+        raise HTTPException(422, f"结构核对失败：{exc}") from exc
+
+
 @app.post("/api/projects/{key}/approve", status_code=201)
 def approve(key: str, form: Approval):
     try:
-        return {"task_id": store.submit(key, form.plan.model_dump(), form.reviewer)}
+        return {
+            "task_id": store.submit(
+                key,
+                form.plan.model_dump(),
+                form.reviewer,
+                form.options.model_dump(exclude_none=True) if form.options else {},
+            )
+        }
     except KeyError as exc:
         raise HTTPException(404, "项目不存在") from exc
     except ValueError as exc:
@@ -137,8 +164,43 @@ def result(key: str, task: str):
             "handoff": json.loads(z.read("handoff.json"))
             if "handoff.json" in z.namelist()
             else None,
+            "graph": {
+                "nodes": preview_table(z, "tables/ranking.csv", limit=1000),
+                "edges": preview_table(z, "tables/ppi_edges.csv", limit=1000),
+            }
+            if "tables/ppi_edges.csv" in z.namelist()
+            else None,
+            "docking": {
+                "receptor": z.read("sources/receptor.pdb").decode("ascii"),
+                "reference": z.read("sources/reference.sdf").decode(),
+                "poses": z.read("docking/poses.pdbqt").decode().split("ENDMDL")[:-1],
+            }
+            if "docking/poses.pdbqt" in z.namelist()
+            else None,
+            "ranking": preview_table(z, "tables/ranking.csv"),
+            "terms": preview_table(z, "tables/enrichment.csv", by_collection=True),
             "sources": json.loads(z.read("source-index.json")),
         }
+
+
+def preview_table(z, name, by_collection=False, limit=10):
+    import csv
+    import io
+
+    if name not in z.namelist():
+        return []
+    with z.open(name) as f:
+        rows = csv.DictReader(io.TextIOWrapper(f, encoding="utf-8"))
+        picked = []
+        counts = {}
+        for row in rows:
+            group = row["collection"] if by_collection else "all"
+            if counts.get(group, 0) < limit:
+                picked.append(row)
+                counts[group] = counts.get(group, 0) + 1
+            if not by_collection and len(picked) >= limit:
+                break
+        return picked
 
 
 if (ROOT / "frontend/dist/index.html").is_file():

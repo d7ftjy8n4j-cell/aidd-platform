@@ -10,8 +10,10 @@ from v3.science import digest, encoded, run, versions
 FORMAT = "ycg-research/1"
 
 
-def write(path: Path, record: dict, sources: dict, outputs: dict) -> None:
-    payload = {**outputs, "review.json": encoded(record)}
+def write(
+    path: Path, record: dict, sources: dict, outputs: dict, captures: dict | None = None
+) -> None:
+    payload = {**(captures or {}), **outputs, "review.json": encoded(record)}
     payload.update({"sources/" + name: raw for name, (raw, _) in sources.items()})
     payload["source-index.json"] = encoded(
         {name: meta for name, (_, meta) in sources.items()}
@@ -60,6 +62,7 @@ def verify(path: Path) -> dict:
             record["approved_plan"]["route"],
             sources,
             offline=True,
+            options=record.get("options"),
             progress=lambda _: None,
         )
         if set(outputs) != set(manifest["outputs"]) or any(

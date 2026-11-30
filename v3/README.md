@@ -1,6 +1,6 @@
 # 药尘光 V3.0 · 本地科研工作台
 
-本轮提供甘草/2 型糖尿病、EGFR 参考分子核查、EGFR 专属随机森林三条路线。需要 Git、Python 3.12；从源码构建界面还需要支持 Vite 7 的 Node.js（例如 22.12+）。交付包附已构建网页。
+当前工作台有五条路线。第二阶段新增甘草/糖尿病 PPI 与富集、人类 DAPK1 共晶重对接。首轮的甘草/糖尿病交集、EGFR 参考分子核查和 EGFR 随机森林仍可运行。两个新增案例在恢复后可直接从项目列表查看，详见 PHASE2.md。需要 Git、Python 3.12；从源码构建界面还需要支持 Vite 7 的 Node.js（例如 22.12+）。交付包附已构建网页。
 
 ## 启动
 
@@ -24,7 +24,7 @@ python3.12 -m venv .venv
 .venv/bin/python -m v3.start
 ```
 
-在浏览器打开 http://127.0.0.1:8000 。选择示例问题，生成计划或明确选用人工拟定，检查研究路线、理由和审核人后运行。任务完成可查看报告、来源和下载科研包。科研新算需要实际数据库访问。已有包的离线复算无需联网、模型服务或 API 密钥。运行目录默认 v3/local，可通过 YCG_WORKSPACE 指定。
+在浏览器打开 http://127.0.0.1:8000 。选择示例问题，生成计划或明确选用人工拟定，检查研究路线、理由和审核人后运行。任务完成可查看报告、来源和下载科研包。科研新算需要实际数据库访问。已有包的离线复算无需联网、模型服务或 API 密钥。重对接复算另需安装同版本 vina 和 obabel 并加入 PATH。运行目录默认 v3/local，可通过 YCG_WORKSPACE 指定。
 
 ## 计划生成与本地模型
 
@@ -41,12 +41,14 @@ llama-server -m qwen2.5-1.5b-instruct-q4_k_m.gguf --alias local -t 3 -c 2048 --p
 在 workstation 根目录，使用已安装依赖的虚拟环境 Python：
 
 ```bash
+python -m v3.archive ../cases/network.zip
+python -m v3.archive ../cases/redock.zip
 python -m v3.archive ../cases/gancao-t2d.zip
 python -m v3.archive ../cases/egfr-scaffold-rf.zip
 python -m v3.demo target new-reference.zip --method manual
 ```
 
-前两条直接读取随包原始字节。第三条要求工作台和 Worker 已启动，输出文件名须是新的。demo 会明确使用“自动化工程验收”作为审批标识。
+复算命令直接读取随包原始字节。最后的 demo 命令要求工作台和 Worker 已启动，输出文件名须是新的。demo 会明确使用“自动化工程验收”作为审批标识。
 
 源码开发时可运行 `python -m v3.bootstrap` 准备 Pharm 检出。在 v3/frontend 运行 `npm ci`、`npm run build`。API 和 Worker 可分别用 `python -m uvicorn v3.api:app --host 127.0.0.1` 和 `python -m v3.worker` 启动。用 `python -m pip install pytest` 后运行 `python -m pytest -q v3/tests`。旧 AIDD、Pharm 回归分别按各仓 requirements 在独立环境运行，版本见 BASELINE.md。
 

@@ -7,6 +7,7 @@ import time
 import requests
 
 QUESTIONS = {
+    "network": "研究甘草和 2 型糖尿病的 STRING 网络及 GO/KEGG 富集",
     "herb_disease": "甘草与 2 型糖尿病的关联靶点是否包含 EGFR？请核查参考分子的记录。",
     "egfr_rf": "请用存档的人类 EGFR IC50 数据训练随机森林并检查骨架留出结果。",
     "target": "核查人类 EGFR 靶点的 CHEMBL50 参考结构和 IC50 记录。",

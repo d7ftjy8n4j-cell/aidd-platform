@@ -1,16 +1,20 @@
-import React, {useEffect, useState} from 'react'
+import React, {lazy, Suspense, useEffect, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import './style.css'
+import {NetworkSettings,StructureReview,DataTable,type Structure,type Settings} from './PhaseTwo'
 
+import type {DockingData,GraphData} from './ScienceViews'
+const GraphView=lazy(()=>import('./ScienceViews').then(m=>({default:m.GraphView})))
+const DockingView=lazy(()=>import('./ScienceViews').then(m=>({default:m.DockingView})))
 type Plan = {route:string, rationale:string}
 type Task = {id:string,status:string,message:string,review:{reviewer:string}}
 type Item = {id:string,question:string,created:string}
 type Project = Item & {proposal:{plan:Plan,model:string|null,review_issue?:string},tasks:Task[]}
-type Result = {report:string,reference:{descriptors:Record<string,number>}|null,
+type Result = {graph:GraphData|null,docking:DockingData|null,ranking:Record<string,unknown>[],terms:Record<string,unknown>[],summary:{poses?:Record<string,unknown>[]},report:string,reference:{descriptors:Record<string,number>}|null,
   sources:Record<string,{url:string,sha256:string}>,handoff:{question:string,review_items:string[]}|null}
-const names:Record<string,string>={herb_disease:'甘草 · 2 型糖尿病',target:'人类 EGFR · 参考分子',egfr_rf:'EGFR · 骨架留出建模',unsupported:'超出当前路线'}
+const names:Record<string,string>={herb_disease:'甘草 · 2 型糖尿病',target:'人类 EGFR · 参考分子',egfr_rf:'EGFR · 骨架留出建模',network:'甘草 · PPI 与富集',redock:'DAPK1 · 参考重对接',unsupported:'超出当前路线'}
 const statuses:Record<string,string>={queued:'排队中',running:'运行中',cancelled:'已取消',failed:'失败',complete:'已完成'}
-const examples=['甘草与 2 型糖尿病的关联靶点是否包含 EGFR？请核查参考分子的记录。','核查人类 EGFR 靶点的 CHEMBL50 参考结构和 IC50 记录。']
+const examples=['甘草与 2 型糖尿病的关联靶点是否包含 EGFR？请核查参考分子的记录。','核查人类 EGFR 靶点的 CHEMBL50 参考结构和 IC50 记录。','研究甘草与 2 型糖尿病交集基因的 STRING 网络和 GO、KEGG 富集。','核查人类 DAPK1 的 5AUW 槲皮素共晶口袋并执行参考重对接。']
 async function api<T>(path:string, data?:unknown):Promise<T>{
   const r=await fetch('/api'+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-YCG-Action':'local'},body:JSON.stringify(data)})
   const body=await r.json()
@@ -23,10 +27,13 @@ function App(){
   const [plan,setPlan]=useState<Plan>({route:'herb_disease',rationale:''}),[reviewer,setReviewer]=useState('')
   const [routes,setRoutes]=useState<Record<string,string[]>>({}),[busy,setBusy]=useState(false),[error,setError]=useState('')
   const [result,setResult]=useState<Result|null>(null),[selected,setSelected]=useState<string|null>(null)
+  const [score,setScore]=useState(700),[background,setBackground]=useState('library')
+  const [structure,setStructure]=useState<Structure|null>(null),[confirmed,setConfirmed]=useState(false)
+  function resetSettings(){setScore(700);setBackground('library');setStructure(null);setConfirmed(false)}
   const [dark,setDark]=useState(false)
   async function guarded(action:()=>Promise<void>){setBusy(true);setError('');try{await action()}catch(e){setError(String((e as Error).message))}finally{setBusy(false)}}
-  function open(p:Project){setProject(p);setPlan(p.proposal.plan);setResult(null);setSelected(null);setReviewer('')}
-  function fresh(){setProject(null);setResult(null);setQuestion('');setPlan({route:'herb_disease',rationale:''});setError('')}
+  function open(p:Project){resetSettings();setProject(p);setPlan(p.proposal.plan);setResult(null);setSelected(null);setReviewer('')}
+  function fresh(){resetSettings();setProject(null);setResult(null);setQuestion('');setPlan({route:'herb_disease',rationale:''});setError('')}
   useEffect(()=>{void guarded(async()=>{const [p,r]=await Promise.all([api<Item[]>('/projects'),api<Record<string,string[]>>('/routes')]);itemsSet(p);setRoutes(r)})},[])
   const id=project?.id, active=project?.tasks.some(t=>['queued','running'].includes(t.status))
   useEffect(()=>{if(!id||!active)return
@@ -34,14 +41,14 @@ function App(){
     return ()=>{alive=false;clearInterval(h)}
   },[id,active])
   const path='/projects/'+id
-  const routeSelect=<select aria-label="研究路线" value={plan.route} onChange={e=>setPlan({...plan,route:e.target.value})}>{Object.entries(names).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
+  const routeSelect=<select aria-label="研究路线" value={plan.route} onChange={e=>{resetSettings();setPlan({...plan,route:e.target.value})}}>{Object.entries(names).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
   return <div className={dark?'studio dark':'studio'}><aside><div className="brand"><span>药尘光</span><small>YCG Research Studio</small></div>
     <button onClick={fresh} disabled={busy}>＋ 新建研究</button><h3>科研项目</h3><nav>{items.map(p=><button disabled={busy} key={p.id} aria-current={id===p.id} onClick={()=>guarded(async()=>open(await api<Project>('/projects/'+p.id)))}>{p.question}</button>)}</nav>
     <button className="theme" onClick={()=>setDark(!dark)}>{dark?'浅色界面':'深色界面'}</button></aside><main>
     <header><div><small>药尘光 V3.0</small><h1>{project?'项目工作台':'新建研究'}</h1></div><span className="tag">本地工作区</span></header>
     {error&&<p role="alert" className="error">{error}</p>}
     {!project?<section><h2>科学问题</h2><textarea aria-label="科学问题" maxLength={1000} rows={3} value={question} onChange={e=>setQuestion(e.target.value)} placeholder="输入研究问题，或选择下方已有真实数据的案例"/>
-    <div className="actions">{examples.map((s,i)=><button key={s} onClick={()=>setQuestion(s)}>{i?'EGFR 参考物案例':'甘草与糖尿病案例'}</button>)}</div>
+    <div className="actions">{examples.map((s,i)=><button key={s} onClick={()=>{setQuestion(s);setPlan({route:['herb_disease','target','network','redock'][i],rationale:s})}}>{['甘草与糖尿病案例','EGFR 参考物案例','PPI 与富集案例','DAPK1 重对接案例'][i]}</button>)}</div>
     <label>计划来源<select value={manual?'manual':'llm'} onChange={e=>setManual(e.target.value==='manual')}><option value="llm">科研助手 · 工具调用</option><option value="manual">研究者手动拟定</option></select></label>
     {manual&&<><label>研究路线{routeSelect}</label><label>选择理由<input value={plan.rationale} onChange={e=>setPlan({...plan,rationale:e.target.value})}/></label></>}
     <button className="primary" disabled={busy||question.trim().length<4||(manual&&!plan.rationale.trim())} onClick={()=>guarded(async()=>{
@@ -51,14 +58,22 @@ function App(){
       {project.proposal.review_issue&&<p className="error">初始计划审核提示　{project.proposal.review_issue}</p>}
       <label>审核研究路线{routeSelect}</label><ol>{(routes[plan.route]||[]).map(s=><li key={s}>{s}</li>)}</ol>
       <label>路线理由与审核意见<textarea rows={2} value={plan.rationale} maxLength={600} onChange={e=>setPlan({...plan,rationale:e.target.value})}/></label>
+      {plan.route==='network'&&<NetworkSettings score={score} background={background} onScore={setScore} onBackground={setBackground}/>}
+      {plan.route==='redock'&&<StructureReview info={structure} confirmed={confirmed} onConfirm={setConfirmed} busy={busy} load={()=>guarded(async()=>{setConfirmed(false);setStructure(null);setStructure(await api<Structure>(path+'/structures',{}))})}/>}
       <label>审核人<input value={reviewer} onChange={e=>setReviewer(e.target.value)} maxLength={100}/></label>
-      <button className="primary" disabled={busy||active||!reviewer.trim()||!plan.rationale.trim()||plan.route==='unsupported'} onClick={()=>guarded(async()=>{
-        await api(path+'/approve',{plan,reviewer});setProject(await api<Project>(path))
+      <button className="primary" disabled={busy||active||!reviewer.trim()||!plan.rationale.trim()||plan.route==='unsupported'||(plan.route==='redock'&&(!confirmed||!structure))||(plan.route==='network'&&(!Number.isInteger(score)||score<150||score>1000))} onClick={()=>guarded(async()=>{
+        const options:Settings=plan.route==='network'?{ppi_min:score,background}:plan.route==='redock'?{structure_snapshot:structure!.snapshot}:{};
+        await api(path+'/approve',{plan,reviewer,options});setProject(await api<Project>(path))
       })}>审核通过并运行</button></section>
     {project.tasks.length>0&&<section><h2>计算任务</h2>{project.tasks.map(t=><div className="task" key={t.id}><div><strong>{statuses[t.status]}</strong>　{t.message}<small>{t.id} · {t.review.reviewer}</small></div>
       {['running','queued'].includes(t.status)&&<button disabled={busy} onClick={()=>guarded(async()=>{await api(path+'/tasks/'+t.id+'/cancel',{});setProject(await api<Project>(path))})}>取消</button>}
       {t.status==='complete'&&<div className="actions"><button disabled={busy} onClick={()=>guarded(async()=>{setResult(await api<Result>(path+'/tasks/'+t.id+'/result'));setSelected(t.id)})}>查看结果</button><a href={'/api'+path+'/tasks/'+t.id+'/archive'}>下载科研包</a></div>}</div>)}</section>}
     {result&&<section><small>实验结果 · {selected?.slice(0,8)}</small><h2>证据与复算</h2><p className="report">{result.report.split('\n').slice(2).join('\n')}</p>
+      <Suspense fallback={<p>正在载入科研视图…</p>}>{result.graph&&<GraphView graph={result.graph}/>}
+      {result.docking&&<DockingView structures={result.docking}/>}</Suspense>
+      <DataTable title="节点中心性 · 前 10 项" rows={result.ranking} columns={[['gene','基因'],['degree','度'],['mean_rank','平均名次']]}/>
+      <DataTable title="GO / KEGG · 每库前 10 项" rows={result.terms} columns={[['collection','数据库'],['label','条目'],['k','命中基因数'],['q_value','BH q']]}/>
+      <DataTable title="重对接姿势" rows={result.summary.poses||[]} columns={[['mode','模式'],['vina_kcal_mol','Vina（kcal/mol）'],['crystal_rmsd_A','晶体 RMSD（Å）']]}/>
       {result.reference&&<><h3>参考分子描述符</h3><div className="metrics">{Object.entries(result.reference.descriptors).map(([k,v])=><div key={k}><small>{k}</small><b>{Number(v.toPrecision(6))}</b></div>)}</div></>}
       {result.handoff&&<><h3>待审核的实验问题</h3><p>{result.handoff.question}</p><ul>{result.handoff.review_items.map(s=><li key={s}>{s}</li>)}</ul></>}
       <details><summary>来源与 SHA-256（{Object.keys(result.sources).length}）</summary>{Object.entries(result.sources).map(([n,s])=><p key={n}><b>{n}</b><small>{s.url}</small><code>{s.sha256}</code></p>)}</details></section>}

@@ -29,6 +29,16 @@ CHECKOUT_SHA = "b61f866d26929fdc922dcc7b60454dfe86f3dc35da8ed53536614fcae7324193
 EXPORT_SHA = "79068a1ed591d3ee650101057d70c288424df38456d5702ded7c9fc4e479c70c"
 CASE = {"herb": "甘草", "doid": "DOID:9352", "ob_min_pct": 30, "dl_min": 0.18}
 ROUTES = {
+    "network": [
+        "甘草与 DOID:9352 交集",
+        "STRING 人类功能网络与中心性",
+        "GO / KEGG 全库检验与分库 BH 校正",
+    ],
+    "redock": [
+        "核实人类 DAPK1 5AUW 链 A 与槲皮素身份",
+        "审核 QUE A 400 口袋、结构摘要和搜索参数",
+        "Vina 重对接及晶体坐标系重原子 RMSD",
+    ],
     "herb_disease": [
         "甘草 OB ≥ 30、DL ≥ 0.18",
         "成分靶点与人类 UniProt 精确映射",
@@ -63,6 +73,9 @@ def versions() -> dict:
 
     paths = [
         ROOT / "model.py",
+        ROOT / "network.py",
+        ROOT / "redocking.py",
+        PHARM / "lab/vina_worker.py",
         Path(__file__),
         Path(research.__file__),
         Path(analysis.__file__),
@@ -93,7 +106,13 @@ def fetch_source(url: str, params=None):
 
 
 def run(
-    route: str, sources: dict, *, offline: bool, progress: Callable[[str], None]
+    route: str,
+    sources: dict,
+    *,
+    offline: bool,
+    progress: Callable[[str], None],
+    options: dict | None = None,
+    captures: dict | None = None,
 ) -> dict[str, bytes]:
     if route not in ROUTES:
         raise ValueError("研究路线未经支持")
@@ -103,6 +122,17 @@ def run(
         "offline": offline,
         "fetcher": fetch_source,
     }
+    options = options or {}
+    if route == "network":
+        from v3.network import analyze
+
+        return analyze(state, options, progress, encoded)
+    if route == "redock":
+        from v3.redocking import calculate
+
+        return calculate(
+            sources, options.get("structure_snapshot"), progress, encoded, captures
+        )
     output = {}
 
     def table(key, frame):

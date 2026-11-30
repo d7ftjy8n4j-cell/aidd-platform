@@ -1,5 +1,7 @@
 # 当前架构与数据契约
 
+首个 P0 工作站已获总工程师验收。第二阶段的当前状态、实际结果和剩余门禁见 [PHASE2.md](PHASE2.md)。以下保留首轮记录。
+
 React + TypeScript 页面经同源 FastAPI 创建项目。planner.propose 只注册 propose_plan，按 Pydantic 校验 route/rationale。初始提案、模型返回的工具调用、请求及实际审核计划分开保存。研究者可手动拟定计划。科研运行只有审核 API 可以排队，单用户本机模式的审核名属于自报身份。
 
 SQLite 保存 projects、tasks、events。独立 Worker 使用文件锁串行消费，状态由 queued 到 running 再到 complete / failed / cancelled。运行中取消在阶段边界生效。进程重启将遗留 running 标识为中断，用户可重新审核提交。成功条件包含离线重算；临时 ZIP 完成并校验后原子改名。
