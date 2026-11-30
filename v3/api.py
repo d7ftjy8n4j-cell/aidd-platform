@@ -10,10 +10,12 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from v3 import store
+from v3.feedback import router as feedback_router
 from v3.planner import Plan, propose, route_issue
 from v3.science import ROOT, ROUTES
 
-app = FastAPI(title="YCG Research Studio", version="3.0-phase2")
+app = FastAPI(title="YCG Research Studio", version="3.0-phase3")
+app.include_router(feedback_router)
 app.add_middleware(
     TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]"]
 )
@@ -53,6 +55,11 @@ class Approval(BaseModel):
     reviewer: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
     ]
+
+
+@app.get("/api/feedback-examples/sleep.csv")
+def sleep_reference():
+    return FileResponse(ROOT / "examples/sleep.csv", media_type="text/csv", filename="sleep.csv")
 
 
 @app.get("/api/routes")

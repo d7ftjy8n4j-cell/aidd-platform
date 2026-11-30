@@ -1,6 +1,7 @@
 import React, {lazy, Suspense, useEffect, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import './style.css'
+import {Feedback} from './Feedback'
 import {NetworkSettings,StructureReview,DataTable,type Structure,type Settings} from './PhaseTwo'
 
 import type {DockingData,GraphData} from './ScienceViews'
@@ -77,6 +78,7 @@ function App(){
       {result.reference&&<><h3>参考分子描述符</h3><div className="metrics">{Object.entries(result.reference.descriptors).map(([k,v])=><div key={k}><small>{k}</small><b>{Number(v.toPrecision(6))}</b></div>)}</div></>}
       {result.handoff&&<><h3>待审核的实验问题</h3><p>{result.handoff.question}</p><ul>{result.handoff.review_items.map(s=><li key={s}>{s}</li>)}</ul></>}
       <details><summary>来源与 SHA-256（{Object.keys(result.sources).length}）</summary>{Object.entries(result.sources).map(([n,s])=><p key={n}><b>{n}</b><small>{s.url}</small><code>{s.sha256}</code></p>)}</details></section>}
+    {result&&selected&&<Feedback key={project.id+'/'+selected} path={path+'/tasks/'+selected+'/feedback'} api={api}/>}
     </>}</main></div>
 }
 createRoot(document.getElementById('root')!).render(<App/>)

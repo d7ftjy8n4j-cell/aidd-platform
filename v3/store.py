@@ -33,6 +33,9 @@ def db():
             status TEXT NOT NULL, message TEXT NOT NULL, created TEXT NOT NULL, archive TEXT);
           CREATE TABLE IF NOT EXISTS events(task TEXT NOT NULL REFERENCES tasks(id), stamp TEXT NOT NULL, message TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS structures(project TEXT NOT NULL REFERENCES projects(id), snapshot TEXT NOT NULL, payload BLOB NOT NULL, PRIMARY KEY(project,snapshot));
+          CREATE TABLE IF NOT EXISTS feedback(id TEXT PRIMARY KEY, task TEXT NOT NULL REFERENCES tasks(id),
+            parent_sha TEXT NOT NULL, metadata TEXT NOT NULL, raw BLOB NOT NULL, raw_sha TEXT NOT NULL,
+            created TEXT NOT NULL, review TEXT, result TEXT);
           CREATE UNIQUE INDEX IF NOT EXISTS one_active ON tasks(project) WHERE status IN ('queued','running');
         """)
         conn.execute("BEGIN IMMEDIATE")
