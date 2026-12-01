@@ -1,12 +1,24 @@
-# 药尘光 V3.0 · 本地科研工作台
+# 药尘光 V3.0 · PROJECT PROMETHEUS
 
-第四阶段 EGFR 独立测定核验已接入工作台。见 [验收记录与复算入口](PHASE4.md)。
+本地单用户科研工作站支持甘草与糖尿病交集分析、EGFR 参考分子核查、EGFR 骨架留出建模、PPI 与富集、DAPK1 参考重对接、EGFR 独立测定核验。已完成任务可导入配对实验数据并归档审核记录。
 
-第三阶段的配对实验导入、审核与离线复算见 [PHASE3.md](PHASE3.md)。
+[最新验收总表](ACCEPTANCE.md) · [实验数据回流](PHASE3.md) · [EGFR 独立验证与复算](PHASE4.md)
 
-当前工作台有五条路线。第二阶段新增甘草/糖尿病 PPI 与富集、人类 DAPK1 共晶重对接。首轮的甘草/糖尿病交集、EGFR 参考分子核查和 EGFR 随机森林仍可运行。两个新增案例在恢复后可直接从项目列表查看，详见 PHASE2.md。需要 Git、Python 3.12；从源码构建界面还需要支持 Vite 7 的 Node.js（例如 22.12+）。交付包附已构建网页。
+## 从 GitHub 源码启动
 
-## 启动
+在仓库根目录创建并激活独立的 Python 3.12 虚拟环境，使用 Node.js 22.12 或以上的 22.x 版本。首次准备依赖和固定的 Pharm-Lab 检出需要联网。
+
+```sh
+python -m pip install -r v3/requirements.txt
+python -m v3.bootstrap
+npm ci --prefix v3/frontend
+npm run build --prefix v3/frontend
+python -m v3.start
+```
+
+打开 http://127.0.0.1:8000 。可使用人工拟定计划运行案例。
+
+## 从第二阶段离线交付包启动
 
 解压交付包后，在解压目录运行 `python restore.py`。它在独立的 workstation 目录恢复 V3 Git 提交、Pharm 基线和已构建网页；首次恢复无需联网。若目录已经存在，脚本不会覆盖。然后进入 workstation。除创建隔离环境与安装依赖外，不需要改源码。
 

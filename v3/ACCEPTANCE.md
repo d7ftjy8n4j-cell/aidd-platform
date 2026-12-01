@@ -1,59 +1,33 @@
-# P0 验收台账
+# 药尘光 · 最新验收总表
 
-## V3.0 阶段性集成
+本表是当前工程与科研验收结论的唯一维护入口。核验基线为 `v3.0-integration.1`，主分支普通合并提交为 `c77c24be08cbfa9c5b13edee2ad30814307487a2`。P0 至第四阶段工程集成通过；冻结的 EGFR 模型未通过科研筛选用途验收。[合并记录](https://github.com/d7ftjy8n4j-cell/aidd-platform/pull/5) · [合并后主分支 CI](https://github.com/d7ftjy8n4j-cell/aidd-platform/actions/runs/46441467091)
 
-[双环境预合并 CI](https://github.com/d7ftjy8n4j-cell/aidd-platform/actions/runs/46440362547) 已完成 Ubuntu 上 Python 3.11 的 76 项旧版测试与 Streamlit 健康检查，以及 Python 3.12 的 34 项 V3 测试、固定 Pharm-Lab 校验、React 构建、FastAPI 和 Worker 检查。25 项来源复算得到的三份输出逐字节一致；托管运行环境指纹与原归档不同。12 项直接依赖按固定版本安装，连同实际传递依赖完成 `pip check`、许可证记录和严格已知漏洞扫描。此次扫描报告零条已知漏洞。完整安装记录、解析版本、许可清单及扫描报告见该次运行的 `v3-dependency-audit` 附件。
-
-科研门禁仍为未通过。独立压力组 ROC-AUC 0.7228、平衡准确率 0.5000、特异度 0、31 个阴性全部误判，适用域覆盖率 10.3%。[完整外部核验](PHASE4.md)
-
-**直接依赖许可核对**
-
-| 发行版 | 发布者声明的项目许可 |
-|---|---|
-| [fastapi 0.141.1](https://pypi.org/project/fastapi/0.141.1/) | MIT |
-| [uvicorn 0.52.1](https://pypi.org/project/uvicorn/0.52.1/) | BSD-3-Clause |
-| [pydantic 2.13.4](https://pypi.org/project/pydantic/2.13.4/) | MIT |
-| [httpx 0.28.1](https://pypi.org/project/httpx/0.28.1/) | BSD-3-Clause |
-| [numpy 2.5.5](https://pypi.org/project/numpy/2.5.5/) | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 |
-| [pandas 2.3.3](https://pypi.org/project/pandas/2.3.3/) | BSD-3-Clause |
-| [scipy 1.18.1](https://pypi.org/project/scipy/1.18.1/) | BSD（另见 wheel 随附条款） |
-| [networkx 3.7](https://pypi.org/project/networkx/3.7/) | BSD-3-Clause |
-| [rdkit 2026.9.2](https://pypi.org/project/rdkit/2026.9.2/) | BSD-3-Clause |
-| [requests 2.34.2](https://pypi.org/project/requests/2.34.2/) | Apache-2.0 |
-| [filelock 4.3.2](https://pypi.org/project/filelock/4.3.2/) | MIT |
-| [scikit-learn 1.8.0](https://pypi.org/project/scikit-learn/1.8.0/) | BSD-3-Clause |
-
-上表记录项目许可。安装包附带组件及版权声明以归档的安装清单、wheel 内许可证文件为准。若交付二进制，应一并保留适用的许可证和通知。科学数据库的授权范围仍由各自的数据来源决定。
-
-
-首个 P0 工作站已获总工程师验收。第二阶段的当前状态、实际结果和剩余门禁见 [PHASE2.md](PHASE2.md)。以下保留首轮记录。
-
-“通过”限于下列证据所述输入和运行模式。首轮交付覆盖三条本地研究路线。全部 P0 尚未验收。
-
-| 门禁 | 结论 | 证据与缺口 |
+| 验收项 | 结论 | 证据及适用范围 |
 |---|---|---|
-| 01 双仓审计 | 部分 | 全量文件及源码索引完成，重点路径动态复核。可选引擎、外部依赖和所有数据授权仍有待核项 |
-| 02 历史基线 | 通过（仓库内） | 两个基线 SHA、逐文件清单、Git 历史、权重摘要、独立工作树 |
-| 03 无 UI 科研核心 | 通过（本轮引擎） | 独立环境不含 Streamlit；test_core_is_headless |
-| 04 前后端与项目管理 | 通过（单用户） | React 构建、FastAPI、持久项目、独立 Worker |
-| 05 数据库连接和证据 | 通过（案例来源） | 主包 8 个来源；含存档数据与实际在线请求，两者分别记录 |
-| 06 统一标识 | 部分 | DOID、UniProt、Entrez、ChEMBL、PubChem、InChIKey 已核对；多对多跨库治理尚待扩展 |
-| 07 网络药理学 | 部分 | 主案例筛选、证据映射和交集实跑；V3 页面未接入 PPI 和富集全链 |
-| 08 靶点专属训练与预测 | 通过（人类 EGFR） | model-e2e.log、egfr-scaffold-rf.zip；实际训练、留出预测、目标不匹配测试和权重导出 |
-| 09 真 LLM 工具调用 | 通过（本地 Provider） | 主案例 review.json 含原始工具调用、模型及实际审核记录 |
-| 10 问题到研究计划 | 部分 | 三条受限路线，模型可错选。系统保留原案、允许更正并拦截明确遗漏交集的提交 |
-| 11 跨引擎流转 | 通过（主案例） | 甘草与疾病交集 → 已确认的人类靶点 → AIDD 参考分子结构与描述符 |
-| 12 对接 | 部分 | Pharm 原入口真实运行 Vina；V3 调度接口及独立重对接验证尚待接入 |
-| 13 任务生命周期 | 通过（单 Worker） | 提交、查询、取消、失效状态、重启与重提有测试；阶段边界取消 |
-| 14 证据追溯 | 通过（已支持路线） | 逐文件摘要、原始输入、审核记录和报告；同一 ZIP 的哈希不等于外部数字签名 |
-| 15 端到端复算 | 通过 | 对交付的主案例与骨架留出案例断网重算，见 delivery-replay.log |
-| 16 AI 执行门禁 | 通过（本地注册工具） | 模型仅可提案，执行需审核；未注册动作、显式范围冲突与故障有回归测试 |
-| 17 湿实验建议绑定 | 通过（建议草稿） | handoff.json 绑定 reference.json 的 SHA-256；仍需研究者审核 assay、对照与统计计划 |
-| 18 实验回流 | 待实现 | 真实实验上传、样本元数据、统计分析与原始记录归档尚未集成 |
-| 19 结果驱动报告 | 通过（Markdown） | 同一计算产物生成报告并逐字节复算；Word 等其余输出待扩展 |
-| 20 回归测试 | 通过（本轮覆盖） | 历史 AIDD 76 项，Pharm 含联网 13 项；V3 的实际计数见 studio-pytest.log |
-| 21 故障处理 | 部分 | 快照缺失、非法来源响应、服务故障、输入摘要、Worker 中断和无效研究路线有处理；长时断网与容量压力待测 |
-| 22 安全 / 数据隔离 | 部分 | 服务默认回环监听；独立项目查询、写入请求与工具注册有检查。未进行多租户鉴权验收 |
-| 23 原创性 / 许可 | 部分 | 原创性及软件许可证清单已建立。Pharm-Lab 授权、TCMSP、部分历史数据 release 仍待确认 |
-| 24 可操作部署文档 | 部分 | Linux 上验证，提供 Windows 命令。未在 Windows、Docker 或公网实测 |
-| 25 无需改源码演示 | 通过（本机） | python -m v3.start；可从网页或 v3.demo 提交；已提供可独立核对的案例 |
+| 01 双仓审计 | 部分完成 | 已有源码与资产清单；可选引擎和数据对外授权仍有待核项。[审计](AUDIT.md) |
+| 02 历史资产 | 通过 | 四阶段提交保留。合并前稳定基准为 `6ca5af3`，远端备份为 `backup/pre-v3-master-6ca5af3`。[回滚流程](CHANGELOG.md) |
+| 03 独立科研核心 | 通过 | V3 使用 Python 3.12 及独立依赖，校验固定 Pharm-Lab 检出。[引导程序](bootstrap.py) |
+| 04 工作台与项目管理 | 通过（本地单用户） | React 生产构建、FastAPI、SQLite、独立 Worker 及启动检查已验证。[启动说明](README.md) |
+| 05 数据来源 | 通过（已验案例） | 保存查询来源、输入快照与摘要，可从科研包追溯。[科研包格式与实现](archive.py) |
+| 06 实体标识 | 部分完成 | 已验案例使用 DOID、UniProt、Entrez、ChEMBL、PubChem 或 InChIKey；多对多映射的通用治理待扩展。[实验记录](EXPERIMENTS.md) |
+| 07 网络药理 | 通过（甘草与 2 型糖尿病案例） | 42 个交集基因；指定阈值下 179 条 STRING 功能关联边。富集结果对背景集敏感。[第二阶段](PHASE2.md) |
+| 08 EGFR 模型 | 工程通过；筛选用途未通过 | 首批 71 个外部分子全为阳性。独立压力组 58 个分子，ROC-AUC 0.7228、平衡准确率 0.5000、特异度 0，31 个阴性全部误判，适用域覆盖率 10.3%。[验证报告](PHASE4.md) · [完整指标](evidence/phase4/summary.json) |
+| 09 LLM 工具调用 | 通过（已验本地 Provider） | 记录工具提案、模型及审核结果；支持人工拟定计划。[工作台说明](README.md) |
+| 10 科学问题到计划 | 部分完成 | 支持六条有界科研路线；研究者可纠正路线，通用工作流编辑器待实现。[规划器](planner.py) |
+| 11 跨引擎流转 | 通过（指定案例） | 甘草与疾病交集衔接人类 EGFR 参考分子的身份核对和描述符计算。[实验记录](EXPERIMENTS.md) |
+| 12 分子对接 | 通过（DAPK1 指定共晶） | V3 审核结构并调度 Vina；参考重对接产生 9 个姿势。任意靶点和批量筛选待验证。[第二阶段](PHASE2.md) |
+| 13 任务生命周期 | 通过（单 Worker） | 覆盖排队、运行、取消、重启恢复与重提。[Worker](worker.py) |
+| 14 证据追溯 | 通过（已支持路线） | 科研包保存来源、输入摘要、计划、审核与计算产物。[归档实现](archive.py) |
+| 15 离线复算 | 通过（指定科研包） | 合并后 CI 对第四阶段 25 项来源复算，报告、指标和逐分子 CSV 逐字节一致。托管环境指纹与原归档不同。[复算包](evidence/phase4/egfr-external.zip) |
+| 16 AI 执行权限 | 通过（本机注册工具） | 计划须经审核才可运行；非法工具和范围冲突有回归测试。[测试目录](tests/) |
+| 17 湿实验建议 | 通过（证据绑定的草稿） | 建议绑定参考物证据；对应项目的测定设计、对照和统计计划仍需研究者审核。[首轮实验记录](EXPERIMENTS.md) |
+| 18 实验数据反馈 | 通过（两条件配对流程） | 已验导入、技术重复合并、审核、效应量与区间、离线复算。公开案例为 10 个独立配对；项目自身假设仍待对应实验验证。[第三阶段](PHASE3.md) |
+| 19 科研报告 | 通过（Markdown 与结构化数据） | 同次计算生成报告与结果表，保留失败结果。其他报告格式待扩展。[第四阶段](PHASE4.md) |
+| 20 回归与健康检查 | 通过（集成版本） | Legacy Python 3.11 的 76 项测试及 Streamlit 健康检查通过；V3 Python 3.12 的 34 项测试、React 构建、FastAPI、Worker 与复算通过。[主分支 CI](https://github.com/d7ftjy8n4j-cell/aidd-platform/actions/runs/46441467091) |
+| 21 故障处理 | 部分完成 | 已覆盖缺失快照、非法输入、任务中断等场景；长时间断网与容量压力待测。[测试目录](tests/) |
+| 22 数据隔离与鉴权 | 部分完成 | 当前验收限本地单用户；多租户鉴权、配额和部署隔离待验。[后续路线](ROADMAP.md) |
+| 23 原创性与许可 | 部分完成 | 12 项直接依赖及实际安装的传递依赖完成兼容性、许可清单和当次已知漏洞检查；原始科研数据对外分发需逐源处理。[授权说明](THIRD_PARTY_NOTICES.md) · [依赖专项](https://github.com/d7ftjy8n4j-cell/aidd-platform/pull/6) |
+| 24 部署 | 通过（已验 Ubuntu 环境） | Linux 启动和双环境 CI 已验；Windows 原生、Docker 及公网 V3 部署待验。[启动说明](README.md) |
+| 25 可操作演示 | 通过（本地案例） | 可在网页审核、运行、查看和下载科研包；第四阶段支持独立复算。[第四阶段操作说明](PHASE4.md) |
+
+新增或变更验收结论时，在本表更新状态、适用范围和证据链接。各阶段原始结果及当时的待办保存在[历史报告归档](../docs/archive/README.md)。
