@@ -72,7 +72,7 @@ data/raw/        ChEMBL 活性快照与候选库（SHA-256 固定）
 ## 测试
 
 ```bash
-python -m pytest v3/tests -q                       # 291 passed
+python -m pytest v3/tests -q                       # 307 passed, 2 skipped
 python v3/tests/stress_probe.py http://127.0.0.1:8000   # 需运行中的服务
 ```
 
