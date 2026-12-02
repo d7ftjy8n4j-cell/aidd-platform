@@ -10,6 +10,7 @@ is the path a researcher uses.
 
 import base64
 import json
+import time
 from zipfile import ZipFile
 
 import pytest
@@ -104,8 +105,17 @@ def test_md_runs_from_upload_through_the_worker(api):
     # Ten steps, not one: at a single step the observables are dominated by the
     # minimisation path and their deviation stops being meaningful.
     assert approve(api, key, "md", {"ps": 0.01, "seed": 20260414}).status_code == 201
-    worker.work(once=True)
-    task = store.project(key)["tasks"][0]
+    # `work(once=True)` runs one queued task, which need not be this one: another
+    # test in the same session may have queued a task first. Drain until this
+    # project's task reaches a terminal state instead of assuming one iteration.
+    deadline = time.monotonic() + 300
+    while True:
+        worker.work(once=True)
+        task = store.project(key)["tasks"][0]
+        if task["status"] in {"complete", "failed", "cancelled"}:
+            break
+        if time.monotonic() > deadline:
+            pytest.fail(f"MD task did not finish: {task['status']} {task['message']}")
     assert task["status"] == "complete", task["message"]
     path = store.home() / task["archive"]
     with ZipFile(path) as z:

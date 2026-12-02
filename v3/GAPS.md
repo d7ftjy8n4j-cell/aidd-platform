@@ -142,5 +142,5 @@
 | §09 PAINS / Brenk | `v3/alerts.py` + 8 项测试；`screen` 路线实跑 800 候选 → 命中 739、干净 61；当时的全量 405 项 |
 | §14 引擎与 PLIP 接线 | `redock` 路线：真实端到端 9 姿势、最优 RMSD **0.7403 Å**、PLIP 缺失如实记录；新增 `test_redock_engine.py` 5 项 |
 | §11 Provider 抽象 + 工具注册表 + 预算 | `v3/providers.py`、`v3/toolregistry.py`、`GET /api/model`；新增 `test_llm_layer.py` 20 项 |
-| §09 数据卡 / 模型卡 | `v3/cards.py`；24 项用例 + 1 项筛选路线链路断言；实跑 `egfr_rf` 与 `screen` 归档均含 3 张卡且复算通过；全量 **478 passed / 3 skipped** |
+| §09 数据卡 / 模型卡 | `v3/cards.py`；24 项用例 + 1 项筛选路线链路断言；实跑 `egfr_rf` 与 `screen` 归档均含 3 张卡且复算通过（当轮全量 478 项） |
 | §18 MD 时间序列 + 曲线 + Word/Excel | `md.py` 逐帧采样与 RMSF、`figures_md.py`、`v3/exports.py`；归档实测含 `report.docx`/`tables.xlsx` 并可被 python-docx/openpyxl 重新打开；新增 `test_exports.py` 12 项；当时的全量 442 项 |

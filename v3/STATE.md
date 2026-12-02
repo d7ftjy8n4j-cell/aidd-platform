@@ -71,7 +71,7 @@ docker compose up --build              # api + worker，共享 studio-data 卷
 
 镜像内 `python -m v3.bootstrap` 在构建期执行，哈希校验失败即构建失败。
 
-## 九个研究路线
+## 十一个研究路线
 
 | 路线 | 内容 | 外部依赖 |
 |---|---|---|
@@ -84,6 +84,8 @@ docker compose up --build              # api + worker，共享 studio-data 卷
 | `redock` | DAPK1 5AUW × 槲皮素参考重对接 | RCSB、PubChem、Vina、Open Babel |
 | `md` | **短程分子动力学**：上传受体 PDB 与配体 SDF → 加氢、溶剂化、最小化、生产模拟 → RMSD / Rg / 面积上界 / 势能 + 轨迹入包 | OpenMM、RDKit |
 | `docking_batch` | **批量对接**：上传受体 PDB 与配体库（SDF 或 SMILES）→ 研究者给定搜索盒 → 逐配体 Vina/Smina → 同一盒子内排序，失败与拒绝逐条列出 | Vina、Open Babel、RDKit |
+| `literature` | **文献检索**：Europe PMC 题录 + PMID/DOI 核对 + 撤稿标记；可选对上传文献建 BM25 词法索引（不是语义检索） | Europe PMC（可离线包） |
+| `omics` | **表达矩阵**：QC → PCA → 差异表达 → 火山/热图 → 与靶点集交叉；计数矩阵被拒绝（需负二项） | 用户上传 |
 
 ## 关键性质（均有测试或实跑证据）
 
