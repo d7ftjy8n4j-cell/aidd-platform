@@ -18,9 +18,12 @@ def write(
     # assembled here from the archived outputs, kept as captures so replay does
     # not depend on a document renderer, and they report a missing library
     # instead of quietly producing nothing.
-    from v3 import exports
+    from v3 import exports, knime
 
     views = dict(captures or {})
+    # KNIME needs the column types; inferring them from the archived values is a
+    # view of the same bytes, so it rides along as a capture rather than a result.
+    views.update(knime.attach(outputs))
     try:
         views.update(exports.attach(outputs, record.get("approved_plan", {})))
     except Exception as exc:  # an export must never fail a study

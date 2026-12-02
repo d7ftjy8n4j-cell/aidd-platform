@@ -1,5 +1,41 @@
 # V3.0 P0 首轮
 
+## KNIME 列定义导出 · 第二十九轮（2026-12-02）
+
+§09 列出「KNIME 兼容导出」，此前既没有文件也没有说明。KNIME 读 CSV 本身不难，
+真正会在导入时出事的是**列类型**：化学 ID 被当数字会丢前导零，含空值的数值列会变成字符串。
+
+**`v3/knime.py`（新）**，每个归档自动附加两个成员：
+
+- `knime/columns.json`：逐表逐列推断 `long` / `double` / `boolean` / `string`，
+  带 `missing` 计数与 `reason`（为什么是这个类型），并写明推断规则；
+- `knime/README.md`：CSV Reader 具体步骤（分隔符、引号、编码、Spec 页签），
+  以及「ID 列一律设 String」的原因。
+
+类型**从归档值推断**，不是人工声明；`missing` 只计数不填充——「0 缺失」和「有缺失」在
+KNIME 的统计节点里行为不同。没有 CSV 表格的路线（如 `target`）写一份说明，
+而不是生成一个空 schema 假装导出成功。
+
+**实跑**
+
+```
+egfr_rf（YCG_OFFLINE=1）  complete 复算通过   归档 30 成员
+knime/columns.json · knime/README.md
+model_membership: 1606 行
+  molecule_chembl_id string / smiles string / label long / scaffold string / split string
+  heldout_score double missing=1328   ← 训练行本来就没有留出分数，不是数据损坏
+target（无表格路线）  complete 复算通过   归档 14 成员 → 仅 knime/README.md（写明未生成列定义）
+```
+
+作为 captures 写入，因此不参与逐位复算。
+
+**测试**：新增 `test_knime.py` 8 项（整数/浮点/布尔/字符串区分、前导零 ID 落为 long 且记录理由、
+缺失计数、混合值降级字符串、整列为空、确定性、无表格路线给说明、空表报错）；
+全量 **588 passed / 3 skipped**（93.14 s）。
+
+**文档**：GAPS 的 KNIME 行改为已具备、FEATURE_MATRIX 新增行、STATE 新增小节、
+ACCEPTANCE 测试数同步。
+
 ## 两侧靶点 Venn + 路由结构守卫 · 第二十八轮（2026-12-02）
 
 GAPS 里 Venn 一直标着「未开始（有明确原因）」：归档只有交集表，画 Venn 就是估计。

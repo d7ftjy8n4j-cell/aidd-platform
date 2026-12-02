@@ -35,7 +35,7 @@
 | 药效团、Butina 聚类、最大公共子结构 | **已具备（本轮）** | `v3/cheminformatics.py`：Butina 聚类（Morgan r=2/2048，距离阈值 0.4）、rdFMCS 公共子结构（元素+键序、仅完整环、带超时）、RDKit BaseFeatures 药效团家族计数；`screen` 路线实跑 20 个候选 → 9 个簇（最大簇 6、占 30%）、MCS 6 原子覆盖 20/20、特征计数入 `summary.cheminformatics`，明细入 `tables/shortlist_clusters.csv` |
 | UMAP | **未开始** | 无 umap-learn 依赖；化学空间投影用 PCA，并在表与摘要里写明「不是 UMAP / t-SNE」 |
 | LSTM 分子生成 | **未开始** | `grep -ri LSTM v3/*.py` 为空 |
-| KNIME 兼容导出 | **未开始** | 无对应文件 |
+| KNIME 兼容导出 | **已具备（本轮）** | `v3/knime.py`：每个归档写 `knime/columns.json`（逐表逐列推断 `long/double/boolean/string` + 缺失计数 + 推断规则）与 `knime/README.md`（CSV Reader 步骤、ID 列设 String 的原因）；无表格路线写说明而不是空 schema。实测 `egfr_rf` 归档 30 成员，`model_membership` 1606 行、`heldout_score` 缺失 1328（训练行） |
 | 数据卡 / 模型卡 | **已具备（本轮）** | `v3/cards.py`：`egfr_rf` 与 `screen` 每次训练写 `cards/dataset-card.json`、`cards/model-card.json`、`cards/model-card.md`，摘要记两者 SHA-256。卡片固化靶点白名单（只允许 `CHEMBL203`/P00533，未登记靶点拒发卡）、终点定义、12 个描述符顺序、清洗阶段、骨架划分、训练范围、未校准状态与「明确不适用」清单；`external_validation` 缺省写 `not_run_in_this_archive`。实测 `screen` 归档 26 成员含 3 张卡、复算通过；24 项卡片用例 + 1 项路线链路断言 |
 | Smina 引擎 | **已接入；`docking_batch` 亦可选** | `redock` 路线新增 `engine=vina|smina`，服务端校验 `docking.available_engines()`；未安装时任务明确失败并列出已安装引擎，不换引擎冒充。本机只装了 vina，smina 分支经单测（缺引擎报错、选项校验）验证 |
 | PLIP 相互作用分析 | **已实现，未接入路线** | `docking.plip_interactions`，未安装时如实报「未安装 PLIP」而非伪造；有 2 项测试；同样没有路线调用 |

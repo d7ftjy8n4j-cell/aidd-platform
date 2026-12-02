@@ -41,6 +41,11 @@ YCG_OFFLINE=1 python -m v3.start --port 8000                       # 之后可�
 离线模式下缓存即使超过 TTL 也会被使用，但会报告 `freshness: stale` 与 `cache_age_s`；
 完全没有缓存时仍然明确失败并给出 URL，不联网补取、不用替代数据。
 
+## KNIME 列定义
+每个归档自动附加 `knime/columns.json`（逐表逐列：`long`/`double`/`boolean`/`string`、缺失计数、
+推断理由）与 `knime/README.md`（CSV Reader 步骤；ID 列必须设 String，否则前导零会被数字节点改形）。
+类型是**从归档值推断**的，不是人工声明；无 CSV 表格的路线写说明而不是空 schema。
+
 ## 两侧靶点 Venn
 `network`、`herb_disease` 两条路线归档 `tables/target_sets.csv`（side=drug|disease + gene），
 `figures.venn_targets` 从该表重算两侧计数与交集并出 `target-venn` 四格式；**表缺失就不出图**，
@@ -97,7 +102,7 @@ docker compose up --build              # api + worker，共享 studio-data 卷
 
 ```bash
 # V3（需要 conda ycg-v3 与 v3.bootstrap）
-python -m pytest v3/tests -q                       # 580 passed, 3 skipped
+python -m pytest v3/tests -q                       # 588 passed, 3 skipped
 
 # Pharm-Lab（独立仓库，需 matplotlib-venn / pyvis）
 cd ../pharm-lab && python -m unittest discover -s tests   # 13 tests, skipped=2
