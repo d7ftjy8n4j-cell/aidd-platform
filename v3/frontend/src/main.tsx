@@ -3,7 +3,7 @@ import {createRoot} from 'react-dom/client'
 import './style.css'
 import {ValidationResults,type Validation} from './Validation'
 import {Feedback} from './Feedback'
-import {NetworkSettings,StructureReview,ScreenSettings,DataTable,MDSettings,MDResults,type Structure,type Settings,type MDSummary} from './PhaseTwo'
+import {NetworkSettings,StructureReview,ScreenSettings,DataTable,MDSettings,MDResults,BatchDockSettings,BatchDockResults,type Structure,type Settings,type MDSummary,type BatchDockSummary} from './PhaseTwo'
 
 import type {DockingData,GraphData} from './ScienceViews'
 const GraphView=lazy(()=>import('./ScienceViews').then(m=>({default:m.GraphView})))
@@ -15,7 +15,7 @@ type Item = {id:string,question:string,created:string}
 type Project = Item & {proposal:{plan:Plan,model:string|null,review_issue?:string},tasks:Task[]}
 type Result = {graph:GraphData|null,docking:DockingData|null,ranking:Record<string,unknown>[],terms:Record<string,unknown>[],literature:Record<string,unknown>[]|null,screen:{flow:Record<string,unknown>[],shortlist:Record<string,unknown>[],predictions:Record<string,unknown>[]}|null,summary:{poses?:Record<string,unknown>[];route?:string;shortlist_diversity?:Record<string,unknown>} & Partial<Validation>,report:string,reference:{descriptors:Record<string,number>}|null,
   sources:Record<string,{url:string,sha256:string}>,handoff:{question:string,review_items:string[]}|null}
-const names:Record<string,string>={herb_disease:'甘草 · 2 型糖尿病',target:'人类 EGFR · 参考分子',egfr_rf:'EGFR · 骨架留出建模',egfr_external:'EGFR · 独立测定核验',network:'甘草 · PPI 与富集',redock:'DAPK1 · 参考重对接',screen:'EGFR · 候选分子批量筛选',literature:'文献检索 · Europe PMC',omics:'组学 · 表达矩阵分析',md:'分子动力学 · 短轨迹',unsupported:'超出当前路线'}
+const names:Record<string,string>={herb_disease:'甘草 · 2 型糖尿病',target:'人类 EGFR · 参考分子',egfr_rf:'EGFR · 骨架留出建模',egfr_external:'EGFR · 独立测定核验',network:'甘草 · PPI 与富集',redock:'DAPK1 · 参考重对接',screen:'EGFR · 候选分子批量筛选',literature:'文献检索 · Europe PMC',omics:'组学 · 表达矩阵分析',md:'分子动力学 · 短轨迹',docking_batch:'批量对接 · 自定义受体与配体库',unsupported:'超出当前路线'}
 const statuses:Record<string,string>={queued:'排队中',running:'运行中',cancelled:'已取消',failed:'失败',complete:'已完成'}
 const examples=['甘草与 2 型糖尿病的关联靶点是否包含 EGFR？请核查参考分子的记录。','核查人类 EGFR 靶点的 CHEMBL50 参考结构和 IC50 记录。','研究甘草与 2 型糖尿病交集基因的 STRING 网络和 GO、KEGG 富集。','核查人类 DAPK1 的 5AUW 槲皮素共晶口袋并执行参考重对接。','用独立 EGFR 测定核验冻结模型的分类、校准和适用域。','用仓库内真实 ChEMBL 候选库批量筛选 EGFR 候选分子，并按骨架配额排序。','检索 EGFR 抑制剂耐药机制的已发表文献，并核对每条引用的 PMID。','分析上传的表达矩阵，找出差异表达基因并与靶点集合交叉。','对上传的受体与配体跑一段可复现的短程分子动力学并报告可观测量。']
 async function api<T>(path:string, data?:unknown):Promise<T>{
@@ -35,9 +35,12 @@ function App(){
   const [maxScreen,setMaxScreen]=useState(2000),[topK,setTopK]=useState(50),[ro5Only,setRo5Only]=useState(true),[ranking,setRanking]=useState('score'),[searchTerm,setSearchTerm]=useState(''),[pageSize,setPageSize]=useState(25)
   function resetSettings(){setScore(700);setBackground('library');setStructure(null);setConfirmed(false);
     setMaxScreen(2000);setTopK(50);setRo5Only(true);setRanking('score');setSearchTerm('');setPageSize(25);
-    mdPsSet(0.1);mdSeedSet(20260414);mdReceptorSet(null);mdLigandSet(null);setEngine('vina');setPlip(false)}
+    mdPsSet(0.1);mdSeedSet(20260414);mdReceptorSet(null);mdLigandSet(null);setEngine('vina');setPlip(false);
+    setDockReceptor(null);setDockLigands(null);setDockCenter([0,0,0]);setDockSize([20,20,20]);setDockSeed(42);setDockChain('')}
   const [mdPs,mdPsSet]=useState(0.1),[mdSeed,mdSeedSet]=useState(20260414),[mdReceptor,mdReceptorSet]=useState<string|null>(null),[mdLigand,mdLigandSet]=useState<string|null>(null)
   const [engine,setEngine]=useState('vina'),[plip,setPlip]=useState(false)
+  const [dockReceptor,setDockReceptor]=useState<string|null>(null),[dockLigands,setDockLigands]=useState<string|null>(null)
+  const [dockCenter,setDockCenter]=useState<number[]>([0,0,0]),[dockSize,setDockSize]=useState<number[]>([20,20,20]),[dockSeed,setDockSeed]=useState(42),[dockChain,setDockChain]=useState('')
   const [dark,setDark]=useState(false)
   async function guarded(action:()=>Promise<void>){setBusy(true);setError('');try{await action()}catch(e){setError(String((e as Error).message))}finally{setBusy(false)}}
   function toBase64(bytes:Uint8Array):string{let out='';const chunk=0x8000;for(let i=0;i<bytes.length;i+=chunk){out+=String.fromCharCode(...bytes.subarray(i,i+chunk))}return btoa(out)}
@@ -45,6 +48,12 @@ function App(){
     const b64=toBase64(new Uint8Array(await file.arrayBuffer()))
     const body=await api<{sha256:string,kind:string}>(path+'/md-files',{kind,source:file.name,content_base64:b64})
     if(kind==='receptor')mdReceptorSet(body.sha256);else mdLigandSet(body.sha256)
+  })}
+  function uploadDock(kind:'receptor'|'ligands',file:File){return guarded(async()=>{
+    const b64=toBase64(new Uint8Array(await file.arrayBuffer()))
+    const fmt=/\.sdf$/i.test(file.name)?'sdf':'smiles'
+    const body=await api<{sha256:string,kind:string}>(path+'/docking-files',{kind,format:fmt,source:file.name,content_base64:b64})
+    if(kind==='receptor')setDockReceptor(body.sha256);else setDockLigands(body.sha256)
   })}
   function open(p:Project){resetSettings();setProject(p);setPlan(p.proposal.plan);setResult(null);setSelected(null);setReviewer('')}
   function fresh(){resetSettings();setProject(null);setResult(null);setQuestion('');setPlan({route:'herb_disease',rationale:'',hypotheses:[],discrimination:''});setError('')}
@@ -90,10 +99,11 @@ function App(){
         <p><small>只取 Europe PMC 题录与摘要；平台不获取全文，也不判断研究空白。</small></p>
       </fieldset>}
       {plan.route==='screen'&&<ScreenSettings maxScreen={maxScreen} topK={topK} ro5Only={ro5Only} ranking={ranking} onMaxScreen={setMaxScreen} onTopK={setTopK} onRo5Only={setRo5Only} onRanking={setRanking}/>}
+      {plan.route==='docking_batch'&&<BatchDockSettings center={dockCenter} size={dockSize} seed={dockSeed} chain={dockChain} engine={engine} receptor={dockReceptor} ligands={dockLigands} onCenter={setDockCenter} onSize={setDockSize} onSeed={setDockSeed} onChain={setDockChain} onEngine={setEngine} onUpload={(k,f)=>void uploadDock(k,f)} busy={busy}/>}
       {plan.route==='md'&&<MDSettings ps={mdPs} seed={mdSeed} receptor={mdReceptor} ligand={mdLigand} onPs={mdPsSet} onSeed={mdSeedSet} onUpload={(k,f)=>void uploadMd(k,f)} busy={busy}/>}
       <label>审核人<input value={reviewer} onChange={e=>setReviewer(e.target.value)} maxLength={100}/></label>
-      <button className="primary" disabled={busy||active||!reviewer.trim()||!plan.rationale.trim()||plan.route==='unsupported'||(plan.route==='redock'&&(!confirmed||!structure))||(plan.route==='network'&&(!Number.isInteger(score)||score<150||score>1000)||(plan.route==='literature'&&(!Number.isInteger(pageSize)||pageSize<1||pageSize>50))||(plan.route==='screen'&&(!Number.isInteger(maxScreen)||maxScreen<100||maxScreen>10000||!Number.isInteger(topK)||topK<10||topK>200))||(plan.route==='md'&&(!mdReceptor||!mdLigand||!Number.isFinite(mdPs)||mdPs<=0||mdPs>100||!Number.isInteger(mdSeed)||mdSeed<0)))} onClick={()=>guarded(async()=>{
-        const options:Settings=plan.route==='network'?{ppi_min:score,background}:plan.route==='redock'?{structure_snapshot:structure!.snapshot,engine,plip}:plan.route==='screen'?{max_screen:maxScreen,top_k:topK,ro5_only:ro5Only,ranking}:plan.route==='literature'?(searchTerm.trim()?{search_term:searchTerm.trim(),page_size:pageSize}:{page_size:pageSize}):plan.route==='md'?{ps:mdPs,seed:mdSeed}:{};
+      <button className="primary" disabled={busy||active||!reviewer.trim()||!plan.rationale.trim()||plan.route==='unsupported'||(plan.route==='redock'&&(!confirmed||!structure))||(plan.route==='network'&&(!Number.isInteger(score)||score<150||score>1000)||(plan.route==='literature'&&(!Number.isInteger(pageSize)||pageSize<1||pageSize>50))||(plan.route==='screen'&&(!Number.isInteger(maxScreen)||maxScreen<100||maxScreen>10000||!Number.isInteger(topK)||topK<10||topK>200))||(plan.route==='md'&&(!mdReceptor||!mdLigand||!Number.isFinite(mdPs)||mdPs<=0||mdPs>100||!Number.isInteger(mdSeed)||mdSeed<0))||(plan.route==='docking_batch'&&(!dockReceptor||!dockLigands||dockCenter.some(v=>!Number.isFinite(v))||dockSize.some(v=>!Number.isFinite(v)||v<=0||v>40)||!Number.isInteger(dockSeed)||dockSeed<0)))} onClick={()=>guarded(async()=>{
+        const options:Settings=plan.route==='network'?{ppi_min:score,background}:plan.route==='redock'?{structure_snapshot:structure!.snapshot,engine,plip}:plan.route==='screen'?{max_screen:maxScreen,top_k:topK,ro5_only:ro5Only,ranking}:plan.route==='literature'?(searchTerm.trim()?{search_term:searchTerm.trim(),page_size:pageSize}:{page_size:pageSize}):plan.route==='md'?{ps:mdPs,seed:mdSeed}:plan.route==='docking_batch'?{center:dockCenter,size:dockSize,seed:dockSeed,engine,...(dockChain.trim()?{chain:dockChain.trim()}:{})}:{};
         await api(path+'/approve',{plan,reviewer,options});setProject(await api<Project>(path))
       })}>审核通过并运行</button></section>
     {project.tasks.length>0&&<section><h2>计算任务</h2>{project.tasks.map(t=><div className="task" key={t.id}><div><strong>{statuses[t.status]}</strong>　{t.message}<small>{t.id} · {t.review.reviewer}</small></div>
@@ -102,6 +112,7 @@ function App(){
     {result&&<section><small>实验结果 · {selected?.slice(0,8)}</small><h2>证据与复算</h2><p className="report">{result.report.split('\n').slice(2).join('\n')}</p>
       {result.summary.route==='egfr_external'&&<ValidationResults summary={result.summary as Validation}/>}
       {result.summary.route==='md'&&<MDResults summary={result.summary as MDSummary}/>}
+      {result.summary.route==='docking_batch'&&<BatchDockResults summary={result.summary as BatchDockSummary}/>}
       <Suspense fallback={<p>正在载入科研视图…</p>}>{result.graph&&<GraphView graph={result.graph}/>}
       {result.docking&&<DockingView structures={result.docking}/>}</Suspense>
       <DataTable title="节点中心性 · 前 10 项" rows={result.ranking} columns={[['gene','基因'],['degree','度'],['mean_rank','平均名次']]}/>

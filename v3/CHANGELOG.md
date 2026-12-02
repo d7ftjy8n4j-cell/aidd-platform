@@ -1,5 +1,50 @@
 # V3.0 P0 首轮
 
+## 批量对接路线 · 第二十轮（2026-12-02）
+
+§14 要求「批量虚拟筛选」，`docking.batch_screen()` 早就有并发、批量上限和失败隔离，
+但**没有任何路线调用它**——只有单测在测。也就是说平台能对接一个分子，却不能对接一批。
+
+**`docking_batch` 路线（新，`v3/docking_batch.py`）**
+
+- 输入是上传的受体 PDB 与配体库：SDF 多维记录（必须自带三维）或每行 `SMILES[,名称]`
+  （用 ETKDGv3 + MMFF94 生成三维，每个配体种子 = seed + 序号，方法写进摘要）；
+- **平台不猜口袋、不猜链**：`center`/`size` 由研究者给出，多链受体会明确拒绝并列出链；
+- 每个配体独立失败隔离；制备阶段被拒（无法解析、二维构象）与对接失败分开计数，
+  全部逐条进表，不静默丢弃；
+- 输出 `tables/docking_batch.csv`、最优配体的 `docking/best-poses.pdbqt`、
+  `summary.json`（无时钟）、报告与 `ycg-handoff/1` 交接（无成功姿势时只交接「失败原因」命题）；
+- 引擎由服务端实测：未安装即失败并列出已安装引擎，不换引擎冒充。
+
+**两个真实缺陷（实跑暴露，已修）**
+
+1. `docking.dock()` 的 PDB 路径要求 `settings["chain"]`，批量路线最初没传，三个配体全部
+   `KeyError: 'chain'`——任务「完成」但零成功。现在链必须显式给出或受体只有单链。
+2. Windows 上 `obabel` 在 PATH 里是 Anaconda shim（底层二进制缺失）。新增
+   `ensure_obabel()`：优先用当前环境 `<prefix>/Library/bin/obabel.exe` 并把它放在本进程
+   PATH 首位，找不到就明确失败，不用其他工具冒充结构转换。
+
+**实跑证据（HTTP + 真实 Worker + 真实 Vina 1.2.5）**
+
+```
+project 84ba3be6…            （上一轮：链修复前，3/3 全失败，如实记录 KeyError）
+project fcc24ded…
+upload receptor  201  2504 atoms / chains [A] / 534 residues
+upload ligands   201  3 molecules, rejected 0, format smiles
+approve          201  -> task fcc24ded…
+complete         复算通过
+MEMBERS 14  含 docking/best-poses.pdbqt、native/best-run.{json,log}、tables/docking_batch.csv
+SUMMARY engine=vina 1.2.5 · n_complete=3 · n_failed=0
+RANKING luteolin −9.53 < kaempferol −9.124 < quercetin −9.007 kcal/mol
+```
+
+**测试**：新增 `test_docking_batch.py` 28 项（SDF/SMILES 解析与二维拒绝、搜索盒与链校验、
+失败隔离、上限截断、无引擎时不换引擎、无成功姿势时的交接、路由注册）+ 前端
+`BatchDockSettings`/`BatchDockResults`；全量 **508 passed / 3 skipped**（83.71 s）。
+
+**文档**：STATE 路线 10 → 11、GAPS 的「批量虚拟筛选」由「已实现未接入」改为已具备、
+FEATURE_MATRIX 新增行、ACCEPTANCE 测试数同步。
+
 ## 数据卡与模型卡 · 第十九轮（2026-12-02）
 
 §09 要求「数据卡、模型卡」，而此前 `v3/` 里没有任何 card 产物——只有一个测试断言

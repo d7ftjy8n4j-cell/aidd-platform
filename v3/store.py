@@ -157,6 +157,18 @@ def submit(key: str, plan: dict, reviewer: str, options: dict | None = None) -> 
                 raise ValueError("组学路线只接受 batch_adjust；表达矩阵与基因集由上传入口提供")
             if "batch_adjust" in options and not isinstance(options["batch_adjust"], bool):
                 raise ValueError("batch_adjust 必须是布尔值")
+        elif plan["route"] == "docking_batch":
+            from v3.docking_batch import options_from
+
+            try:
+                options_from(options)
+            except ValueError as exc:
+                raise ValueError(str(exc)) from exc
+            for kind in ("dock-receptor", "dock-ligands"):
+                if not c.execute(
+                    "SELECT 1 FROM uploads WHERE project=? AND kind=?", (key, kind)
+                ).fetchone():
+                    raise ValueError("请先上传受体 PDB 与配体库（SDF 或 SMILES）")
         elif plan["route"] == "md":
             allowed = {"ps", "seed"}
             if set(options) - allowed:

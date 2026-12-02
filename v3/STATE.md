@@ -39,7 +39,7 @@ docker compose up --build              # api + worker，共享 studio-data 卷
 
 镜像内 `python -m v3.bootstrap` 在构建期执行，哈希校验失败即构建失败。
 
-## 八个研究路线
+## 九个研究路线
 
 | 路线 | 内容 | 外部依赖 |
 |---|---|---|
@@ -51,6 +51,7 @@ docker compose up --build              # api + worker，共享 studio-data 卷
 | `egfr_external` | 冻结模型的外部测定核验（含负结果） | 11 项 ChEMBL 测定快照 |
 | `redock` | DAPK1 5AUW × 槲皮素参考重对接 | RCSB、PubChem、Vina、Open Babel |
 | `md` | **短程分子动力学**：上传受体 PDB 与配体 SDF → 加氢、溶剂化、最小化、生产模拟 → RMSD / Rg / 面积上界 / 势能 + 轨迹入包 | OpenMM、RDKit |
+| `docking_batch` | **批量对接**：上传受体 PDB 与配体库（SDF 或 SMILES）→ 研究者给定搜索盒 → 逐配体 Vina/Smina → 同一盒子内排序，失败与拒绝逐条列出 | Vina、Open Babel、RDKit |
 
 ## 关键性质（均有测试或实跑证据）
 
@@ -69,7 +70,7 @@ docker compose up --build              # api + worker，共享 studio-data 卷
 
 ```bash
 # V3（需要 conda ycg-v3 与 v3.bootstrap）
-python -m pytest v3/tests -q                       # 478 passed, 3 skipped
+python -m pytest v3/tests -q                       # 508 passed, 3 skipped
 
 # Pharm-Lab（独立仓库，需 matplotlib-venn / pyvis）
 cd ../pharm-lab && python -m unittest discover -s tests   # 13 tests, skipped=2

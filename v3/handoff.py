@@ -20,7 +20,7 @@ STATUS = "awaiting_experimental_review"
 ROUTES = frozenset(
     {
         "network", "target", "herb_disease", "egfr_rf", "egfr_external",
-        "redock", "screen", "literature", "omics", "md",
+        "redock", "screen", "literature", "omics", "md", "docking_batch",
     }
 )
 SHA256 = re.compile(r"^[0-9a-f]{64}$")

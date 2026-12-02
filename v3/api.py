@@ -58,6 +58,10 @@ class Options(BaseModel):
     engine: Literal["vina", "smina"] | None = None
     plip: bool | None = Field(default=None, strict=True)
     candidates_sha: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    center: list[float] | None = Field(default=None, min_length=3, max_length=3)
+    size: list[float] | None = Field(default=None, min_length=3, max_length=3)
+    max_ligands: int | None = Field(default=None, strict=True, ge=1, le=64)
+    chain: str | None = Field(default=None, min_length=1, max_length=1)
 
 
 MAX_LIBRARY_BYTES = 5 * 1024 * 1024
@@ -77,6 +81,20 @@ class OmicsUpload(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     kind: Literal["expression", "samples", "genesets"]
+    source: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)
+    ]
+    content_base64: str = Field(
+        min_length=4, max_length=4 * ((MAX_LIBRARY_BYTES + 2) // 3)
+    )
+
+
+class DockingUpload(BaseModel):
+    """One uploaded batch-docking input: the receptor structure or the ligand library."""
+
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["receptor", "ligands"]
+    format: Literal["sdf", "smiles"] = "sdf"
     source: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)
     ]
@@ -315,6 +333,48 @@ def upload_md_file(key: str, form: MDUpload):
         kind,
         raw,
         {"source": form.source, "created": store.now(), **detail},
+    )
+    return {"sha256": sha, "kind": kind, **detail}
+
+
+@app.post("/api/projects/{key}/docking-files", status_code=201)
+def upload_docking_file(key: str, form: DockingUpload):
+    """Accept the receptor structure or the ligand library for batch docking.
+
+    Both are parsed here so a flat SDF or an unparseable SMILES library is refused
+    at upload time rather than after a task has been queued and reviewed.
+    """
+    import base64
+    import binascii
+
+    from v3 import docking_batch
+
+    project(key)
+    try:
+        raw = base64.b64decode(form.content_base64, validate=True)
+    except (ValueError, binascii.Error) as exc:
+        raise HTTPException(422, "文件编码无效") from exc
+    if len(raw) > MAX_LIBRARY_BYTES:
+        raise HTTPException(422, "文件超出容量上限（5 MiB）")
+    try:
+        if form.kind == "receptor":
+            detail = docking_batch.validate_receptor(raw)
+            kind = "dock-receptor"
+        else:
+            detail = docking_batch.validate_ligands(raw, form.format)
+            kind = "dock-ligands"
+    except docking_batch.BatchDockingError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    sha = store.add_upload(
+        key,
+        kind,
+        raw,
+        {
+            "source": form.source,
+            "created": store.now(),
+            "format": form.format if form.kind == "ligands" else None,
+            **detail,
+        },
     )
     return {"sha256": sha, "kind": kind, **detail}
 

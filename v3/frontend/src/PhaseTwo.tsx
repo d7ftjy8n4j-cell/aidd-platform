@@ -1,6 +1,6 @@
 import React from 'react'
 export type Structure = {snapshot:string,hashes:Record<string,string>,pdb:string,chain:string,uniprot:string,cid:number,reference:string,center:number[],size:number[],seed:number}
-export type Settings = {ppi_min?:number,background?:string,structure_snapshot?:string,max_screen?:number,top_k?:number,ro5_only?:boolean,ranking?:string,search_term?:string,page_size?:number,ps?:number,seed?:number,engine?:string,plip?:boolean}
+export type Settings = {ppi_min?:number,background?:string,structure_snapshot?:string,max_screen?:number,top_k?:number,ro5_only?:boolean,ranking?:string,search_term?:string,page_size?:number,ps?:number,seed?:number,engine?:string,plip?:boolean,center?:number[],size?:number[],max_ligands?:number,chain?:string}
 export type MDSummary = {openmm_version?:string,platform?:string,rdkit_version?:string,n_particles?:number,n_residues?:number,steps?:number,backbone_rmsd_nm?:number,radius_of_gyration_nm?:number,sasa_upper_bound_nm2?:number,energy_kj_per_mol?:number,ligand_included?:boolean,ligand_note?:string,trajectory?:{sha256:string,bytes:number},reproducibility?:{class:string,note:string,relative_tolerance:number,compared_member:string}}
 
 export function NetworkSettings({score,background,onScore,onBackground}:{score:number,background:string,onScore:(v:number)=>void,onBackground:(v:string)=>void}){
@@ -55,6 +55,47 @@ export function MDResults({summary}:{summary:MDSummary}){
     {summary.trajectory&&<p><small>轨迹 trajectory.dcd · {summary.trajectory.bytes} 字节 · <code>{summary.trajectory.sha256}</code></small></p>}
   </div>
 }
+export type BatchDockSummary={route?:string,engine?:string,engine_version?:string,n_complete?:number,n_failed?:number,preparation_rejected?:number,not_docked_due_to_cap?:number,ligands_docked?:number,ligands_total?:number,center?:number[],size?:number[],seed?:number,exhaustiveness?:number,concurrency?:number,ranking?:{rank:number,name:string,score_kcal_mol:number}[],failures?:{name:string,reason:string}[],score_semantics?:string,limitations?:string,receptor?:{atoms?:number,chains?:string[],sha256?:string},ligand_library?:{format?:string,embedding?:string,sha256?:string}}
+
+export function BatchDockSettings({center,size,seed,chain,engine,receptor,ligands,onCenter,onSize,onSeed,onChain,onEngine,onUpload,busy}:{center:number[],size:number[],seed:number,chain:string,engine:string,receptor:string|null,ligands:string|null,onCenter:(v:number[])=>void,onSize:(v:number[])=>void,onSeed:(v:number)=>void,onChain:(v:string)=>void,onEngine:(v:string)=>void,onUpload:(kind:'receptor'|'ligands',file:File)=>void,busy:boolean}){
+  const axes=('xyz').split('')
+  const setAxis=(values:number[],i:number,v:number)=>values.map((old,k)=>k===i?v:old)
+  return <fieldset><legend>批量对接输入</legend>
+    <label>受体结构（PDB，≤5 MiB）<input type="file" accept=".pdb,.ent" disabled={busy} onChange={e=>{const f=e.target.files&&e.target.files[0];if(f)onUpload('receptor',f)}}/></label>
+    <p><small>已上传受体：{receptor?receptor.slice(0,12)+'…':"未上传"}</small></p>
+    <label>配体库（SDF 多维记录，或每行 SMILES[,名称]）<input type="file" accept=".sdf,.smi,.smiles,.txt,.csv" disabled={busy} onChange={e=>{const f=e.target.files&&e.target.files[0];if(f)onUpload('ligands',f)}}/></label>
+    <p><small>已上传配体库：{ligands?ligands.slice(0,12)+'…':"未上传"}</small></p>
+    <fieldset><legend>搜索盒中心（Å）</legend>{axes.map((a,i)=><label key={a}>{a.toUpperCase()}<input type="number" step={0.1} value={center[i]} onChange={e=>onCenter(setAxis(center,i,Number(e.target.value)))}/></label>)}</fieldset>
+    <fieldset><legend>搜索盒尺寸（Å，每轴 1–40）</legend>{axes.map((a,i)=><label key={a}>{a.toUpperCase()}<input type="number" step={0.5} min={1} max={40} value={size[i]} onChange={e=>onSize(setAxis(size,i,Number(e.target.value)))}/></label>)}</fieldset>
+    <label>随机种子（整数）<input type="number" min={0} step={1} value={seed} onChange={e=>onSeed(Number(e.target.value))}/></label>
+    <label>链（留空则要求受体只有一个链）<input value={chain} maxLength={1} onChange={e=>onChain(e.target.value)}/></label>
+    <label>引擎<select value={engine} onChange={e=>onEngine(e.target.value)}><option value="vina">AutoDock Vina</option><option value="smina">Smina（数值尺度不同）</option></select></label>
+    <p><small>平台不猜口袋：center 与 size 必须由研究者给出，且盒内必须有受体原子。SMILES 库用 ETKDGv3 + MMFF 生成三维构象（种子 = seed + 序号）；SDF 缺三维坐标的记录会被拒绝。评分只在本引擎、本盒子内排序。</small></p>
+  </fieldset>
+}
+
+export function BatchDockResults({summary}:{summary:BatchDockSummary}){
+  const ranking=summary.ranking||[], failures=summary.failures||[]
+  const rows:[string,string][]=[
+    ["引擎", [summary.engine, summary.engine_version].filter(Boolean).join(' · ')],
+    ["成功 / 失败", summary.n_complete!==undefined?`${summary.n_complete} / ${summary.n_failed}`:''],
+    ["制备拒绝", summary.preparation_rejected!==undefined?`${summary.preparation_rejected}`:''],
+    ["超出上限未对接", summary.not_docked_due_to_cap!==undefined?`${summary.not_docked_due_to_cap}`:''],
+    ["搜索盒中心", (summary.center||[]).join(', ')],
+    ["搜索盒尺寸", (summary.size||[]).join(', ')],
+    ["受体", summary.receptor?`${summary.receptor.atoms} 原子 · 链 ${(summary.receptor.chains||[]).join(',')}`:''],
+    ["配体制备", (summary.ligand_library&&summary.ligand_library.embedding)||''],
+    ["并发 / 穷举度", summary.concurrency!==undefined?`${summary.concurrency} / ${summary.exhaustiveness}`:''],
+  ]
+  return <div className="dockbatch"><h3>批量对接结果</h3>
+    <div className="metrics">{rows.filter(r=>r[1]).map(([k,v])=><div key={k}><small>{k}</small><b>{v}</b></div>)}</div>
+    <DataTable title="对接排序（成功的配体）" rows={ranking} columns={[["rank","名次"],["name","配体"],["score_kcal_mol","评分（kcal/mol）"]]}/>
+    <DataTable title="失败与拒绝的配体" rows={failures} columns={[["name","配体"],["reason","原因"]]}/>
+    {summary.score_semantics&&<p><small>{summary.score_semantics}</small></p>}
+    {summary.limitations&&<p><small>{summary.limitations}</small></p>}
+  </div>
+}
+
 export function DataTable({title,rows,columns}:{title:string,rows:Record<string,unknown>[],columns:[string,string][]}){
   if(!rows.length)return null
   return <div className="tablewrap"><h3>{title}</h3><table><thead><tr>{columns.map(([k,v])=><th key={k}>{v}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={i}>{columns.map(([k])=><td key={k}>{String(row[k]??'')}</td>)}</tr>)}</tbody></table></div>

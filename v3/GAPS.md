@@ -36,7 +36,7 @@
 | LSTM 分子生成 | **未开始** | `grep -ri LSTM v3/*.py` 为空 |
 | KNIME 兼容导出 | **未开始** | 无对应文件 |
 | 数据卡 / 模型卡 | **已具备（本轮）** | `v3/cards.py`：`egfr_rf` 与 `screen` 每次训练写 `cards/dataset-card.json`、`cards/model-card.json`、`cards/model-card.md`，摘要记两者 SHA-256。卡片固化靶点白名单（只允许 `CHEMBL203`/P00533，未登记靶点拒发卡）、终点定义、12 个描述符顺序、清洗阶段、骨架划分、训练范围、未校准状态与「明确不适用」清单；`external_validation` 缺省写 `not_run_in_this_archive`。实测 `screen` 归档 26 成员含 3 张卡、复算通过；24 项卡片用例 + 1 项路线链路断言 |
-| Smina 引擎 | **已接入（本轮）** | `redock` 路线新增 `engine=vina|smina`，服务端校验 `docking.available_engines()`；未安装时任务明确失败并列出已安装引擎，不换引擎冒充。本机只装了 vina，smina 分支经单测（缺引擎报错、选项校验）验证 |
+| Smina 引擎 | **已接入；`docking_batch` 亦可选** | `redock` 路线新增 `engine=vina|smina`，服务端校验 `docking.available_engines()`；未安装时任务明确失败并列出已安装引擎，不换引擎冒充。本机只装了 vina，smina 分支经单测（缺引擎报错、选项校验）验证 |
 | PLIP 相互作用分析 | **已实现，未接入路线** | `docking.plip_interactions`，未安装时如实报「未安装 PLIP」而非伪造；有 2 项测试；同样没有路线调用 |
 
 ### §10 数据库服务层
@@ -86,9 +86,9 @@
 |---|---|---|
 | 单分子对接（Vina）、口袋确认、重对接 RMSD | **已具备** | `redock` 路线实跑，最佳重原子 RMSD 0.7389 Å |
 | Smina 统一引擎接口 | **已实现，未接入** | 见上；`available_engines()` 会如实报告哪些引擎已安装 |
-| 批量虚拟筛选 | **已实现，未接入** | `docking.batch` 有并发/批量上限与失败隔离，但没有路线把候选集交给它 |
+| 批量虚拟筛选 | **已具备（本轮）** | `docking_batch` 路线：上传受体 + 配体库（SDF 或 SMILES），研究者给 center/size/chain，`docking.batch_screen` 并发 2、上限 64、失败隔离；实跑 5AUW + 3 配体 Vina 3/3 成功并复算通过 |
 | PLIP 蛋白-配体相互作用 | **已接入（本轮）** | `redock` 选项 `plip=true` 时用共晶配体作对照；本机未装 PLIP，实测记录「未获得（服务器未安装 PLIP…）；姿势与分数仍然可用；相互作用表缺失且不伪造」 |
-| 批量虚拟筛选 | **已实现，未接入** | `docking.batch` 有并发/批量上限与失败隔离，仍无路线把候选集交给它 |
+| 批量虚拟筛选 | **已具备（本轮）** | 见上；Smina 分支仍只有单测（本机只装 Vina），装后可切换 |
 | 分子动力学 | **已具备（apo）** | 见 §09 与 STATE；不含配体、声明为环境相关复现 |
 
 ### §17 前端

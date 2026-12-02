@@ -208,6 +208,11 @@ ROUTES = {
         "溶剂化、加氢、能量最小化与短时长生产模拟",
         "报告骨架 RMSD、回转半径、表面可及面积上界与势能",
     ],
+    "docking_batch": [
+        "上传受体结构与配体库，核对原子、链与三维构象",
+        "在研究者给定的搜索盒中逐配体对接（失败逐条列出）",
+        "按同一引擎、同一盒子内的评分排序并交接可证伪命题",
+    ],
 }
 
 
@@ -460,6 +465,10 @@ def run(
         return analyze(state, options, progress, encoded, captures)
     if route == "md":
         from v3.md_route import analyze
+
+        return analyze(state, options, progress, encoded, captures)
+    if route == "docking_batch":
+        from v3.docking_batch import analyze
 
         return analyze(state, options, progress, encoded, captures)
     if route == "network":
