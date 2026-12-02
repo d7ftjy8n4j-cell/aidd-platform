@@ -15,7 +15,7 @@
 | ID | 优先级 | 目标 | 粗估 | 依赖 | 状态 |
 |---|---|---|---|---|---|
 | R-01 | P0 | `screen` 路线接入前端（当前 API 可达、UI 不可选） | 0.5 h | — | **已验收** |
-| R-02 | P0 | 文档事实修正（架构/功能矩阵/验收台账/测试数） | 0.5 h | — | 待办 |
+| R-02 | P0 | 文档事实修正（架构/功能矩阵/验收台账/测试数） | 0.5 h | — | **已验收** |
 | R-03 | P0 | 分支 `v3/p0-container-llm-screen` 的去向（push / 合 master / 保留本地） | 0.2 h | 人工决策 | 待办 |
 | R-04 | P0 | 证据等级字段 `evidence_level`（文献/数据库/组学/ML/结构/生化/细胞/动物/临床） | 4–6 h | — | 待办 |
 | R-05 | P0 | 论文级图表第二批：ROC / PR / 混淆矩阵 / 校准曲线 | 6–8 h | R-04 | 待办 |
@@ -48,11 +48,11 @@
 ### R-02 · 文档事实修正
 
 - **目标**：文档不再写与代码不符的数字。
-- **涉及文件**：`v3/ARCHITECTURE.md`（§3「六条路线」→ 七条；§8 删掉已实现的图表导出）、`v3/FEATURE_MATRIX.md:30`（screen 行补配额排序与 `score_cost`）、`v3/ACCEPTANCE.md:14`（111 → 124）、`v3/STATE.md`（已更新，复核一遍）。
-- **验收标准**：`grep -n "六条" v3/ARCHITECTURE.md` 为空；FEATURE_MATRIX 的 screen 行提到 `ranking=scaffold`；ACCEPTANCE 测试数与实跑一致。
+- **涉及文件**：`v3/ARCHITECTURE.md`（§3「六条路线」→ 七条；§8 删掉已实现的图表导出）、`v3/FEATURE_MATRIX.md:30`（screen 行补配额排序与 `score_cost`）、`v3/ACCEPTANCE.md:14`（111 → 129）、`v3/STATE.md`、`README.md`、`v3/README.md`（五条 → 七条路线）。
+- **验收标准**：`grep -n "六条" v3/ARCHITECTURE.md` 为空；FEATURE_MATRIX 的 screen 行提到 `ranking=scaffold`；各文档测试数与实跑一致（129）。
 - **测试命令**：`python -m pytest v3/tests -q`（数字来源）。
 - **已知限制**：只改事实，不改叙事。
-- **后续依赖**：R-05/R-06 完成后需再回填一次。
+- **后续依赖**：R-05/R-06 完成后需再回填一次。**状态：已验收**（README 测试数于第八轮补正）。
 
 ### R-03 · 分支去向（需要你拍板）
 
