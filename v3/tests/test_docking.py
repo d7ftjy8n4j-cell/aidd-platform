@@ -260,3 +260,28 @@ def test_smina_runs_a_real_search(tmp_path):
     assert result["poses"]
     assert result["record"]["engine"] == "smina"
     assert "不同尺度" in result["record"]["engine_notes"]
+
+
+# --------------------------------------------------------------- Open Babel
+
+
+def test_obabel_is_resolved_from_the_active_environment():
+    """A broken PATH shim must not be chosen over the environment's own binary."""
+    import os
+
+    from v3 import docking
+
+    binary = docking.ensure_obabel()
+    assert os.path.isfile(binary)
+    assert binary.lower().endswith("obabel.exe") or binary.lower().endswith("obabel")
+    head = os.environ["PATH"].split(os.pathsep)[0]
+    assert head == os.path.dirname(binary)
+
+
+def test_missing_obabel_fails_with_an_explanation(tmp_path, monkeypatch):
+    from v3 import docking
+
+    monkeypatch.setattr(docking.sys, "prefix", str(tmp_path))
+    monkeypatch.setattr(docking.shutil, "which", lambda name: None)
+    with pytest.raises(docking.DockingError, match="obabel"):
+        docking.ensure_obabel()

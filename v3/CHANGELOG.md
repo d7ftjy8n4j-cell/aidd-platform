@@ -1,5 +1,39 @@
 # V3.0 P0 首轮
 
+## 多路线离线覆盖 + Open Babel 解析集中 · 第二十五轮（2026-12-02）
+
+上一轮只证明 `egfr_rf` 能离线重跑。本轮把覆盖面扩到**所有依赖外部数据的路线**，
+过程中撞出一个会让 `redock` 直接失败的真缺陷。
+
+**离线覆盖面（同一台机、只换缓存）**
+
+| 路线 | 在线 | 离线（装 pack 后） |
+|---|---|---|
+| `target` | complete / 复算通过 | complete / 复算通过 |
+| `literature` | complete / 复算通过 | complete / 复算通过 |
+| `redock` | complete / 复算通过 | complete / 复算通过 |
+| `herb_disease` | complete / 复算通过 | complete / 复算通过 |
+| `network` | complete / 复算通过 | complete / 复算通过 |
+| `egfr_rf` | 上一轮 | complete / 复算通过 |
+
+pack：16 条目 / 4,196,851 字节（缓存 5.4 MB），`verify` 逐条校验通过。
+
+**撞出的缺陷：`redock` 被 PATH 上的坏 obabel 打死**
+
+第一次在线跑 `redock` 得到 `ValueError: obabel 退出码 1`。原因与上一轮批次对接相同：
+Windows 上 `obabel` 在 PATH 里是 Anaconda shim，底层二进制缺失。上一轮只在
+`docking_batch` 里修，`redock` 走的是 vendored `vina_worker`，仍会踩。
+
+修复：把 `ensure_obabel()` 上移到 `docking.py`（引擎层），`docking_batch` 改为委托，
+`redock` 在两个引擎之前调用它，并把解析到的二进制写进 `summary.obabel_binary`。
+两条路线共用一份实现，避免下次再分裂。
+
+**测试**：新增 2 项（解析到当前环境的二进制且 PATH 首位为其目录；缺失时明确报错），
+全量 **554 passed / 3 skipped**（90.59 s）。
+
+**文档**：GAPS/FEATURE_MATRIX 的离线行改为「覆盖 6 条路线」、STATE 的命令换成
+`all-routes-pack`、ACCEPTANCE 测试数同步。
+
 ## 森林内分歧 · 第二十四轮（2026-12-02）
 
 §09 把「模型不确定性」列为要求。此前只有适用域（`in_domain`）——「在不在域内」和

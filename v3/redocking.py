@@ -207,6 +207,10 @@ def calculate(sources, options, progress, encoded, captures=None):
     params = preview(sources)
     if params["snapshot"] != options.get("structure_snapshot"):
         raise ValueError("对接输入与审核快照不一致")
+    # Resolve Open Babel before either engine runs: on Windows the name on PATH
+    # can be an Anaconda shim whose target is missing, and the resulting failure
+    # ("obabel 退出码 1") says nothing about the cause.
+    obabel = docking.ensure_obabel()
     progress(f"运行 Open Babel 制备与单 CPU 对接（{engine}）")
     if engine == "vina":
         from lab import vina_worker
@@ -258,6 +262,7 @@ def calculate(sources, options, progress, encoded, captures=None):
         "openbabel": (
             result["info"]["openbabel_version"] if engine == "vina" else None
         ),
+        "obabel_binary": obabel,
         "exhaustiveness": 8,
         "cpu": 1,
         "rmsd_method": "same receptor frame; heavy atoms; minimum over full graph isomorphisms; no superposition",

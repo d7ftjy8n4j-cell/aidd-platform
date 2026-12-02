@@ -45,7 +45,7 @@
 | 要求 | 状态 | 说明 |
 |---|---|---|
 | 请求超时 / 重试 / 原始响应保存 | **已具备** | 原有 `fetch_source`，本轮迁入数据服务；另加离线包（见下） |
-| 离线数据包（第三方可离线重跑） | **已具备（本轮）** | `v3/offline_pack.py`：`export` 把缓存导出为内容寻址 pack（含 url/params/摘要/抓取时间）、`verify` 逐条校验、`install` 装回工作区缓存。离线读取不再因 TTL 过期而拒绝（记录 `freshness: stale` 与 `cache_age_s`）。实测：装上 pack 后 `YCG_OFFLINE=1` 跑 `egfr_rf` → **complete / 复算通过**；清空缓存后同一命令如实失败并给出 URL |
+| 离线数据包（第三方可离线重跑） | **已具备** | `v3/offline_pack.py`：`export` / `verify` / `install`；离线读取忽略 TTL 并报告 `freshness` 与 `cache_age_s`。**实测覆盖 6 条路线**：`target` / `literature` / `redock` / `herb_disease` / `network` 在装上 16 条目、4.0 MB 的 pack 后以 `YCG_OFFLINE=1` 全部 `complete / 复算通过`（`egfr_rf` 另测）。清空缓存后同一命令如实失败并点名 URL |
 | 缓存 / 限流 / 版本记录 / 来源记录 | **本轮完成** | `v3/dataservices.py`：内容寻址缓存、按主机限流、ETag/Last-Modified 记为 `version`、每份文档带 url/method/params/sha256/attempts/cache；17 项测试 |
 | 统一实体标识（化合物 / 靶点 / 结构 / 疾病） | **已具备（本轮）** | `v3/entities.py`：四类记录 + 格式校验 + 冲突/歧义/立体化学问题；`target`/`herb_disease` 路线把身份写入 `reference.json` 与 `summary.json`，报告在有问题时给出「标识核对提示」；31 项测试 + 1 项路线级断言 |
 | 疾病标识 DOID / EFO / MONDO | **已具备校验（覆盖仍限 DOID 使用）** | `entities.disease` 校验三种格式；实际路线仍只用 DOID:9352，EFO/MONDO 数据接入未做 |

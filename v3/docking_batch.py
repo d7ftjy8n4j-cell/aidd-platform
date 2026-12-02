@@ -64,28 +64,8 @@ def validate_receptor(raw):
 
 
 def ensure_obabel():
-    """Make the platform's own Open Babel win over a broken PATH shim.
-
-    Windows conda installs the real binary at ``<prefix>/Library/bin/obabel.exe``
-    while ``obabel`` on PATH may be an Anaconda shim whose target is missing. The
-    docking engine calls the bare name, so the resolved directory is put first on
-    PATH for this process and the version string is reported by the caller.
-    """
-    candidates = []
-    if os.name == "nt":
-        candidates.append(Path(sys.prefix) / "Library" / "bin" / "obabel.exe")
-    candidates.append(Path(sys.prefix) / "bin" / "obabel")
-    found = shutil.which("obabel")
-    if found:
-        candidates.append(Path(found))
-    for candidate in candidates:
-        if candidate.is_file():
-            os.environ["PATH"] = str(candidate.parent) + os.pathsep + os.environ.get("PATH", "")
-            return str(candidate)
-    raise BatchDockingError(
-        "服务器缺少结构转换程序 obabel（Open Babel）。请安装 Open Babel 或在其环境内运行；"
-        "平台不会用其他工具冒充该转换步骤。"
-    )
+    """Delegates to the engine layer so one implementation serves every route."""
+    return docking.ensure_obabel()
 
 
 def _has_3d(mol):
