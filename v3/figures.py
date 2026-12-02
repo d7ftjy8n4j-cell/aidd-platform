@@ -60,6 +60,15 @@ def _figure():
     return fig, ax
 
 
+def apply_style():
+    """Apply the shared figure style.
+
+    Exposed so a second figure module renders with exactly the same sizes,
+    palette and metadata handling instead of drifting apart.
+    """
+    plt.rcParams.update(_STYLE)
+
+
 def _emit(fig, stem):
     """Render one figure to SVG / PDF / TIFF / PNG with metadata stripped of clocks."""
     out = {}
@@ -81,6 +90,17 @@ def _read(outputs, name):
     if raw is None:
         return None
     return pd.read_csv(io.BytesIO(raw))
+
+
+def _model_renderers():
+    """Diagnostic figures for the model routes.
+
+    Imported lazily so the network and screen routes do not pay for the
+    matplotlib work when they never draw a model diagnostic.
+    """
+    from v3.figures_model import calibration, confusion_matrix, pr_curve, roc_curve
+
+    return (roc_curve, pr_curve, confusion_matrix, calibration)
 
 
 def enrichment_bubble(outputs):
@@ -181,5 +201,13 @@ def render(route, outputs):
     """Return {archive_path: bytes} for every figure this route can draw."""
     figures = {}
     for renderer in RENDERERS.get(route, ()):
+        figures.update(renderer(outputs))
+    return figures
+
+
+def render_model(outputs):
+    """Diagnostic figures for the model routes (egfr_rf / egfr_external)."""
+    figures = {}
+    for renderer in _model_renderers():
         figures.update(renderer(outputs))
     return figures

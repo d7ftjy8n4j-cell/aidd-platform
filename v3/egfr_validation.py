@@ -134,7 +134,7 @@ def metrics(y, prob):
             "reliability_bins": bins}
 
 
-def evaluate(csv, sources, progress, encoded):
+def evaluate(csv, sources, progress, encoded, captures=None):
     progress("复核固定模型和历史分组，使用原留出集拟合概率校准")
     card, members, _ = benchmark(csv)
     if sha256(encoded(card)).hexdigest() != BASE_MODEL:
@@ -226,6 +226,10 @@ def evaluate(csv, sources, progress, encoded):
     doc = external_handoff(outputs, summary, gates, passed)
     ho.attach_levels(outputs, doc)
     outputs["handoff.json"] = encoded(doc)
+    if captures is not None:
+        from v3 import figures
+
+        captures.update(figures.render_model(outputs))
     return outputs
 
 

@@ -18,7 +18,7 @@
 | R-02 | P0 | 文档事实修正（架构/功能矩阵/验收台账/测试数） | 0.5 h | — | **已验收** |
 | R-03 | P0 | 分支 `v3/p0-container-llm-screen` 的去向（push / 合 master / 保留本地） | 0.2 h | 人工决策 | 待办 |
 | R-04 | P0 | 证据等级字段 `evidence_level`（文献/数据库/组学/ML/结构/生化/细胞/动物/临床） | 4–6 h | — | **已验收** |
-| R-05 | P0 | 论文级图表第二批：ROC / PR / 混淆矩阵 / 校准曲线 | 6–8 h | R-04 | 待办 |
+| R-05 | P0 | 论文级图表第二批：ROC / PR / 混淆矩阵 / 校准曲线 | 6–8 h | R-04 | **已验收** |
 | R-06 | P1 | RAG 最小闭环：Europe PMC 检索 → PMID 校验 → 分段 → 引用标注 | 2–3 d | — | 待办 |
 | R-07 | P1 | RAG 第二阶段：向量索引 + 重排序 + 撤稿/更正提示 | 2–3 d | R-06 | 待办 |
 | R-08 | P1 | 多假设输出（H1..Hn + 支持/反对证据表 + 冲突检测） | 1–2 d | R-04 | 待办 |
@@ -75,12 +75,12 @@
 ### R-05 · 图表第二批（ROC / PR / 混淆矩阵 / 校准曲线）
 
 - **目标**：把「模型到底能不能用」画出来，含负结果。
-- **涉及文件**：`v3/figures.py`（新增 4 个函数）、`v3/egfr_validation.py`（暴露分数与标签）、`v3/model.py`（留出预测）。
-- **实施方式**：用 `egfr_external` 的 11 项测定 + `egfr_rf` 留出集；固定 DPI/尺寸/调色板；去时间戳；按现有约定写 `captures/`（参与完整性校验，不参与复算重渲染）。
-- **验收标准**：4 类图 × SVG/PDF/TIFF/PNG 共 16 个文件；ROC-AUC 与 `summary.json` 数值一致；特异度 0 的校准图与文档一致（不得美化）。
-- **测试命令**：`python -m pytest v3/tests/test_screen.py -q -k figures`。
-- **已知限制**：样本量小（11 项测定），置信带很宽；图上须标 n。
-- **后续依赖**：R-04。
+- **涉及文件**：`v3/figures_model.py`（新增，4 个渲染器）、`v3/figures.py`（`apply_style()`、`render_model()`）、`v3/science.py` 与 `v3/egfr_validation.py`（传入 `captures`）、`v3/tests/test_figures_model.py`。
+- **实施方式**：数据只来自已归档的表——`tables/model_membership.csv`（骨架留出的 `label` 与 `heldout_score`）与 `tables/external_predictions.csv`（逐测定 `label`/`raw`/`calibrated`/`cohort`/`pooled`）；ROC/PR 在模块内从这些列现算，**不调用 sklearn**，因此图与 `summary.json` 的关系由测试钉死；固定 DPI/尺寸/调色板、去时间戳；写入 `captures/`。
+- **验收标准**：4 类图 × SVG/PDF/TIFF/PNG；图的 AUC 与 `summary.json` 完全一致；阴性压力组**必须出现在图上**，特异度 0 不得美化；无模型表的路线不产图；同输入两次渲染字节相同。
+- **测试命令**：`python -m pytest v3/tests/test_figures_model.py -q`（12 项）、`python -m pytest v3/tests -q`（152 passed）。
+- **已知限制**：外部测定只有 11 项测定、131 行，ROC 曲线步数粗、置信区间很宽，图上已标 n；校准图只画 pooled 外部样本，不画分测定子集；不做 bootstrap 置信带。
+- **后续依赖**：R-04。**状态：已验收**。
 
 ### R-06 · RAG 最小闭环
 

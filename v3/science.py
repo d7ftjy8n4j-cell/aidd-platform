@@ -486,7 +486,8 @@ def run(
         raise ValueError("历史活性记录摘要或靶点不匹配")
     if route == "egfr_external":
         from v3.egfr_validation import evaluate
-        return evaluate(csv, sources, progress, encoded)
+
+        return evaluate(csv, sources, progress, encoded, captures)
     if route == "egfr_rf":
         from v3.model import benchmark
 
@@ -509,6 +510,10 @@ def run(
         doc = trained_handoff(output, metrics, model_id)
         ho.attach_levels(output, doc)
         output["handoff.json"] = encoded(doc)
+        if captures is not None:
+            from v3 import figures
+
+            captures.update(figures.render_model(output))
         return output
     if route == "screen":
         from v3.screen import analyze as screen_analyze
