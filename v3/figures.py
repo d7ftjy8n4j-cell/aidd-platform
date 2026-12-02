@@ -1,0 +1,185 @@
+"""Publication-grade figures rendered from already-archived tables.
+
+Why these live in `captures/` and not `outputs/`:
+
+A figure is a *view* of the numbers, not a second copy of them. SVG/PDF/TIFF
+bytes depend on the renderer version, font availability and DPI rounding, so
+requiring byte-identical reproduction on replay would make every archive expire
+whenever matplotlib or a font changes — the same failure mode we already fixed
+for float drift. Storing them as captures keeps them inside the content-addressed
+archive (a reviewer can open them) while replay re-derives the *numbers* and
+skips re-rendering.
+
+Every figure is produced from an archived table with fixed size, DPI, palette and
+timestamp-free metadata, so the same inputs on the same host give the same bytes.
+
+No Streamlit, no network, no global state.
+"""
+
+import io
+
+import matplotlib
+
+matplotlib.use("Agg")  # must precede pyplot; keeps this module importable headless
+
+import matplotlib.pyplot as plt
+import pandas as pd
+
+SCREEN_DPI = 300
+PRINT_DPI = 600
+TIFF_DPI = 600
+FIG_W, FIG_H = 7.2, 4.6
+
+PALETTE = {
+    "primary": "#1f4e79",
+    "accent": "#2aa198",
+    "muted": "#8a949e",
+    "warn": "#c0392b",
+    "grid": "#d8dde3",
+}
+
+_STYLE = {
+    "font.size": 9,
+    "axes.titlesize": 10,
+    "axes.labelsize": 9,
+    "axes.edgecolor": PALETTE["muted"],
+    "axes.linewidth": 0.8,
+    "axes.grid": True,
+    "grid.color": PALETTE["grid"],
+    "grid.linewidth": 0.6,
+    "legend.frameon": False,
+    "figure.autolayout": False,
+    "svg.hashsalt": "ycg",
+    "pdf.compression": 9,
+}
+
+
+def _figure():
+    plt.rcParams.update(_STYLE)
+    fig, ax = plt.subplots(figsize=(FIG_W, FIG_H))
+    return fig, ax
+
+
+def _emit(fig, stem):
+    """Render one figure to SVG / PDF / TIFF / PNG with metadata stripped of clocks."""
+    out = {}
+    for fmt, dpi, kwargs in (
+        ("svg", SCREEN_DPI, {"metadata": {"Date": None}}),
+        ("pdf", SCREEN_DPI, {"metadata": {"CreationDate": None}}),
+        ("tiff", TIFF_DPI, {"pil_kwargs": {"compression": "tiff_lzw"}}),
+        ("png", SCREEN_DPI, {}),
+    ):
+        buf = io.BytesIO()
+        fig.savefig(buf, format=fmt, dpi=dpi, bbox_inches="tight", **kwargs)
+        out[f"figures/{stem}.{fmt}"] = buf.getvalue()
+    plt.close(fig)
+    return out
+
+
+def _read(outputs, name):
+    raw = outputs.get(name)
+    if raw is None:
+        return None
+    return pd.read_csv(io.BytesIO(raw))
+
+
+def enrichment_bubble(outputs):
+    """Bubble plot of q-value vs gene ratio, one panel per collection."""
+    df = _read(outputs, "tables/enrichment.csv")
+    if df is None or df.empty:
+        return {}
+    fig, axes = plt.subplots(1, df["collection"].nunique() or 1, figsize=(FIG_W, FIG_H), squeeze=False)
+    for ax, (name, part) in zip(axes[0], df.groupby("collection")):
+        top = part[part["k"] > 0].nsmallest(12, "q_value")
+        if top.empty:
+            ax.set_visible(False)
+            continue
+        q = top["q_value"].clip(lower=1e-300)
+        sizes = 24 + 260 * (top["k"] / max(top["k"].max(), 1))
+        colors = -q.map(lambda v: __import__("math").log10(v))
+        sc = ax.scatter(top["gene_ratio"], q, s=sizes, c=colors,
+                        cmap="viridis", edgecolor=PALETTE["primary"], linewidth=0.4)
+        ax.set_yscale("log")
+        ax.invert_yaxis()
+        ax.set_xlabel("gene ratio (k / annotated input)")
+        ax.set_ylabel("BH-adjusted q")
+        ax.set_title(f"{name} · top 12 by q")
+        ax.axhline(0.05, color=PALETTE["warn"], linewidth=0.8, linestyle="--")
+        fig.colorbar(sc, ax=ax, label="-log10(q)")
+    fig.suptitle("Pathway enrichment (dashed line: q = 0.05)", fontsize=10)
+    return _emit(fig, "enrichment-bubble")
+
+
+def core_targets(outputs):
+    """Horizontal bar chart of the top core targets by mean rank."""
+    df = _read(outputs, "tables/ranking.csv")
+    if df is None or df.empty:
+        return {}
+    top = df.nsmallest(15, "mean_rank").iloc[::-1]
+    fig, ax = _figure()
+    bars = ax.barh(top["gene"], top["mean_rank"], color=PALETTE["primary"], height=0.7)
+    ax.set_xlabel("mean rank (lower = more central; 1 is best)")
+    ax.set_title("Core targets by equal-weight mean of degree / betweenness / closeness")
+    for bar, degree in zip(bars, top["degree"]):
+        ax.text(bar.get_width() + 0.15, bar.get_y() + bar.get_height() / 2,
+                f"deg {degree:g}", va="center", fontsize=7, color=PALETTE["muted"])
+    ax.set_xlim(0, top["mean_rank"].max() * 1.18)
+    return _emit(fig, "core-targets")
+
+
+def screen_scores(outputs):
+    """Model score distribution split by applicability domain, plus the cut line."""
+    df = _read(outputs, "tables/screen_predictions.csv")
+    if df is None or df.empty:
+        return {}
+    fig, ax = _figure()
+    inside = df[df["in_domain"]]["score"]
+    outside = df[~df["in_domain"]]["score"]
+    bins = [i / 20 for i in range(21)]
+    ax.hist([inside, outside], bins=bins, stacked=True, label=["in domain", "outside domain"],
+            color=[PALETTE["primary"], PALETTE["muted"]], edgecolor="white", linewidth=0.3)
+    ax.axvline(0.5, color=PALETTE["warn"], linestyle="--", linewidth=0.9)
+    ax.text(0.505, ax.get_ylim()[1] * 0.92, "decision threshold 0.5", fontsize=7,
+            color=PALETTE["warn"])
+    ax.set_xlabel("frozen-model score")
+    ax.set_ylabel("molecules")
+    ax.set_title(f"Screen scores (n={len(df)}; in domain {len(inside)}, outside {len(outside)})")
+    ax.legend(loc="upper center")
+    return _emit(fig, "screen-scores")
+
+
+def druglikeness(outputs):
+    """Lipinski property spread of the shortlisted candidates."""
+    df = _read(outputs, "tables/screen_shortlist.csv")
+    if df is None or df.empty:
+        return {}
+    fig, axes = plt.subplots(1, 3, figsize=(FIG_W, FIG_H * 0.72), squeeze=False)
+    for ax, (col, label, limit) in zip(
+        axes[0],
+        (("MW", "molecular weight (Da)", 500), ("LogP", "cLogP", 5), ("TPSA", "TPSA (Å²)", 140)),
+    ):
+        if col not in df:
+            ax.set_visible(False)
+            continue
+        ax.scatter(range(len(df)), df[col], s=14, color=PALETTE["accent"],
+                   edgecolor=PALETTE["primary"], linewidth=0.3)
+        ax.axhline(limit, color=PALETTE["warn"], linestyle="--", linewidth=0.8)
+        ax.set_xlabel("shortlisted rank")
+        ax.set_ylabel(label)
+        ax.set_title(f"{label} (limit {limit})")
+    fig.suptitle("Shortlist drug-likeness (dashed: Lipinski / TPSA limits)", fontsize=10)
+    return _emit(fig, "druglikeness")
+
+
+RENDERERS = {
+    "network": (enrichment_bubble, core_targets),
+    "screen": (screen_scores, druglikeness),
+}
+
+
+def render(route, outputs):
+    """Return {archive_path: bytes} for every figure this route can draw."""
+    figures = {}
+    for renderer in RENDERERS.get(route, ()):
+        figures.update(renderer(outputs))
+    return figures

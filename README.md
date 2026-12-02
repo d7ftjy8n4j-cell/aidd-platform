@@ -11,6 +11,33 @@
 
 ---
 
+## 📌 本仓库包含两个独立应用
+
+| 应用 | 入口 | 技术栈 | 定位 |
+|---|---|---|---|
+| **药尘光 V3.0 · YCG Research Studio** | `v3/` · [启动说明](v3/STATE.md) | FastAPI + React + 独立 Worker | 科研工作站：真实数据、证据链、可复算 |
+| 教学平台（本 README 以下内容） | `app.py` | Streamlit | AIDD 教学演示 |
+
+两者**互不依赖**：`v3/` 不导入 `streamlit`（有测试断言），`app.py`/`pages/` 不导入 `v3`；
+依赖清单分别是 `v3/requirements.txt`（Python 3.12）与 `requirements.txt`（Python 3.11）。
+
+```bash
+# V3 工作站（科研用途）
+pip install -r v3/requirements.txt && python -m v3.bootstrap
+cd v3/frontend && npm ci && npm run build && cd ../..
+python -m v3.start --port 8000        # → http://localhost:8000
+
+# 或容器化
+docker compose up --build
+```
+
+V3 的状态、六条研究路线、测试命令与已知限制见 [v3/STATE.md](v3/STATE.md)；
+当前验收台账见 [v3/ACCEPTANCE.md](v3/ACCEPTANCE.md)。
+
+> ⚠️ 以下内容描述的是 **Legacy 教学平台**，其结论与指标不适用于 V3 的科研结果。
+
+---
+
 ## 📖 项目简介
 
 **药尘光**是一款面向 **AIDD（AI 辅助药物设计）教学** 的交互式 Web 平台，**不限定单一靶点**：输入任意靶点名（EGFR、HER2、BTK…）即可检索真实活性数据、清洗、现场训练模型并预测新分子。平台集成 **随机森林（RF）** 与 **图神经网络（GNN）** 双引擎，覆盖从公共数据库挖掘、分子活性预测、成药性评估、化学空间探索、蛋白-配体结构分析、分子对接、分子动力学模拟到 MM-GBSA 结合自由能计算的全流程。

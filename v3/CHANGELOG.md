@@ -1,5 +1,265 @@
 # V3.0 P0 首轮
 
+## 公平骨架排序轮 · 第七轮（2026-12-02）
+
+把 `screen` 的候选清单从「按分数截断」推进到「按骨架公平分配名额」。
+
+**问题**：分数排序下，同系列类似物常同分，K 个名额可能被单一化学型占满；
+上一版的骨架轮转（等权 round-robin）则反过来让 1 个分子的骨架与 200 个分子的
+系列各占 1 个名额，大系列被饿死，也没有量化多样性代价。
+
+**实现**（`v3/screen.py`）
+
+- 新增 `_scaffold_quotas(sizes, top_k, exponent=0.5, priority=None)`：
+  先给每个骨架 1 个保底名额，剩余名额按 `n ** 0.5` 加权做最大余数分配；
+  组容量不足的名额回流；名额不足以覆盖全部骨架时按最优分数选骨架。
+- `select_shortlist(..., diag=...)` 在 `ranking="scaffold"` 下按配额轮转、
+  组内按 `(-score, smiles)` 降序；`diag` 输出配额与骨架统计（不改返回表）。
+- `summary.json` 的 `shortlist_diversity` 增加 `scaffold_coverage`、
+  `max_single_scaffold_share`、`scaffolds_available_in_pool`、
+  `mean_score`、`mean_score_if_pure_score_ranking`、`score_cost`、`quota_exponent`；
+  `report.md` 在 scaffold 模式下写明配额规则、平均分变化与单骨架占比。
+- 兼容性：`ranking` 默认仍为 `score`，既有归档的字节级复算不受影响。
+
+**测试**：`v3/tests/test_screen.py` 新增 11 项（配额守恒/组容量/预算不足/
+确定性/类似物聚集被拆散/组内排序/小池兜底/score 模式 diag），
+全套 `python -m pytest v3/tests -q`。
+
+**未做**：配额指数 0.5 与 K 的敏感性扫描；用真实 ChEMBL 库对比
+MaxMin 指纹多样性（当前按骨架分组，不做指纹空间球排除）。
+
+## 候选筛选与图表导出轮 · 第六轮（2026-12-02）
+
+补齐「训练 → 筛选 → 对接」主线中唯一缺失的一环，并实现论文级图表导出。
+
+**新增 `screen` 路线**（`v3/screen.py`）
+
+用存档活性数据现场训练骨架留出模型，再对**未参与训练的真实 ChEMBL 分子**打分：
+
+```
+候选集 10203 条 → 剔除无效 0、训练重叠 1606（canonical SMILES 与 InChIKey 双判）、
+重复 0 → 实际打分 300~400 → 适用域 81.8%~90.3% → Lipinski 通过 274 → 候选清单 20
+```
+
+- 排除逻辑同时比对 canonical SMILES 与 InChIKey，训练结构不会泄漏进筛选。
+- 适用域沿用与 `egfr_external` 相同的判据：全部描述符在训练范围内且与最近训练分子
+  Tanimoto ≥ 0.4。
+- **回溯核对**（候选集自带测定值，未用于任何调参）：全体活性比 73.5%，分数最高 100 个
+  中 86 个达标（95% CI [0.79, 0.93]），域内 79.8% vs 域外 45.2%。
+- 报告明确写出：候选集本身是活性富集集合，**富集幅度不可外推为真实命中率**；
+  该冻结模型在独立阴性组特异度为 0，不得用于自动决策。
+- 记录候选清单多样性：20 条候选对应 **15 个唯一 Murcko 骨架**——二维描述符无法区分
+  位置异构体与同系物，它们会得到完全相同的分数；需要多样性时应按骨架分组后排序。
+
+**新增 `v3/figures.py`（SVG / PDF / TIFF）**
+
+富集气泡图、核心靶点条形图、筛选分数分布、成药性面板。固定尺寸/DPI/调色板，
+元数据去除时间戳。图表写入 `captures/` 而非 `outputs/`：随归档保存并参与完整性校验，
+但复算不重渲染——渲染器版本差异不应让归档过期。`screen` 与 `network` 两条路线生效。
+
+**依赖**
+
+`v3/requirements.txt` 增加 `matplotlib==3.10.6`（此前 V3 无绘图依赖）。
+
+**修复**
+
+`screen` 报告的字符串拼接曾因三元表达式优先级导致域内/域外比例整段丢失，已修正。
+
+**实测**
+
+- V3 测试 **111 passed**（新增 `test_screen.py` 15 项：边界、去重、域判定、RO5、
+  自洽性、交接绑定、图表三格式）。
+- 闭环实跑：LLM 自主选择 `screen` 并正确解释为何不是 `egfr_rf`；归档复算 **byte-identical**，
+  `added_members_not_in_archive` 为空。
+
+## P0 收口与文档校正轮 · 第五轮（2026-12-02）
+
+**P0-01 收口**
+
+`raw.githubusercontent.com` 偶发 `RemoteDisconnected`，使联网契约测试假失败。
+`lab/research.py` 的 `timeout=(6,30)` 受 bootstrap 哈希保护不可改，因此新增
+`pharm-lab/tests/_net.py`：仅在联网测试模块内为 `requests` 注入更长超时
+（connect 15 s / read 300 s）与 4 次退避重试。离线测试保持严格行为。
+
+实测：
+
+```
+test_public_contract（单独）      Ran 2 tests in 287.961s — OK
+   Huangqi compounds: 19 | drug genes: 156 | disease genes: 15 | OT release: 26.09
+   Online 5AUW + CID 5280343 to Vina: 9 poses
+完整套件（PHARM_LIVE_SOURCES=1）  Ran 13 tests in 116.671s — OK
+```
+
+一次完整套件运行曾因上游瞬时断连出现 1 error，重跑通过；已在 ACCEPTANCE §三 记录。
+
+**文档校正**
+
+- `v3/STATE.md` 仍停留在「四阶段集成」，根 `README.md` **完全未提及 V3**——评审会误认为
+  项目只有 Streamlit 教学平台。两份文档已重写：STATE 反映当前环境、六条路线、
+  测试命令与已知限制；README 顶部新增两个应用的对照表与启动方式，并声明
+  Legacy 的指标不适用于 V3。
+- `v3/ACCEPTANCE.md` 按本轮实测重写为 25 项台账，逐项给出证据与必须随结论说明的限制。
+
+## 容器化验证轮 · 第四轮（2026-12-02）
+
+在 WSL2 中安装 Docker 29.1.3，完成镜像构建、compose 启动与罐内真实科研运行；
+完成 P0-21 压测。证据见 `ycg-v3-workspace/docs/ROUND4-VERIFICATION.md`。
+
+**新增**
+
+1. `.dockerignore`：排除 `.git`、`node_modules`、`v3/vendor`、历史模型权重与本地运行数据，
+   避免把数百 MB 打进构建上下文。
+2. `v3/tests/stress_probe.py`：对运行中工作站的压力/容量探针（非 mock）。
+
+**结果**
+
+- 镜像 `ycg-research-studio:3.0` 构建成功（22/22 步），`v3.bootstrap` 在容器内
+  通过 `CORE_HASHES` 校验；容器内 `streamlit` 未被导入，无 UI 依赖成立。
+- `docker compose up`：api `healthy`，worker 由 `service_healthy` 触发启动；
+  从 Windows 主机经 `127.0.0.1:8000` 可访问 SPA 与 API。
+- 罐内提交 `target` 任务 → `complete 复算通过`，归档 64,697 B，含 `handoff` 且证据绑定有效。
+- 卷共享验证：api 与 worker 均挂载 `/dev/sdd`，看到同一批 SQLite 与归档文件。
+- 压测：32 并发创建全成功（p95 0.844 s）；8 个并发 approve 竞争时恰好 1 个 201、
+  7 个 409；385,824 B CSV 被 422 拒绝；运行中任务可取消；读路径 p95 32 ms。
+
+**修复（均为本轮测试自身的错误）**
+
+压测规模不足（4000 行仅 125 KB，未达 256 KiB 上限）导致假失败，改为 12000 行；
+并发竞争用例按排序后索引取响应导致错位，改为按状态码筛选。
+
+**环境**
+
+Docker Hub 直连超时，改用 `docker.m.daocloud.io` 镜像加速（返回 401 视为可达）。
+WSL 允许 root 直接启动，无需 sudo 密码。
+
+## 真实 LLM 接入轮 · 第三轮（2026-12-02）
+
+接入 DeepSeek Provider，打通 P0-09 / P0-10；加固 P0-21 / P0-22；落盘 P0-23。
+证据见 `ycg-v3-workspace/docs/ROUND3-VERIFICATION.md`。
+
+**新增 / 修改**
+
+1. `planner.py`：`max_tokens` 由硬编码 240 改为默认 1600 并可由 `YCG_LLM_MAX_TOKENS` 覆盖。
+   推理模型会把思考计入该预算，旧值导致 `finish_reason=length`、`tool_calls` 缺失，
+   却被报成 `KeyError`（看起来像「不支持工具调用」）。现区分预算耗尽 / 未返回工具调用 /
+   工具名越界三类失败并给出可操作诊断。
+2. `science.py`：数据源超时与重试可配置（默认 read=180 s / 4 次），用 `_TimeoutProxy`
+   只覆盖 timeout、不改 Pharm-Lab 字节；永久性 HTTP 错误不重试且原样抛出。
+3. `archive.py`：缺失/畸形成员统一为 `ValueError`（原为 `KeyError`/`JSONDecodeError`，
+   会使 API 变成未处理的 500）；复算只比较归档**声明的**成员，当前代码多产出的成员
+   报告为 `added_members_not_in_archive`，避免新增交接后所有历史科研包过期失效。
+4. `tests/test_hardening.py`：新增 24 项加固测试（主机允许列表、本地变异门禁、
+   输入边界、路径探针、并发提交、归档完整性、提供方故障）。
+5. `v3/Dockerfile`：`hadolint` 零告警（根目录旧 Dockerfile 仍有 2 条）。
+6. `docs/LICENSING.md`：授权、来源、第三方许可、原创性与 AI 辅助声明。
+
+**实测**
+
+- `deepseek-flash` / `deepseek-v4-pro` 均返回合法 `propose_plan` 工具调用。
+- 完整闭环：自然语言 → LLM 计划（1374 tokens，reasoning 683）→ 人工审核 →
+  TEMSP/UniProt/Hetionet/STRING/Enrichr 真实计算 → 复算通过（归档 1.9 MB）。
+- 门禁：人为指定跳过交集的计划在 approve 时返回 **409**；遗漏 STRING/富集亦被提示。
+- V3 测试 **96 passed**；Legacy 75 passed, 1 skipped；Pharm 13 OK (skipped=2)。
+
+**未完成**
+
+Docker 运行时仍未验证（WSL 内 `sudo` 需交互密码，`newuidmap` 缺失使 rootless 不可用）；
+压力/容量测试未做；无多租户鉴权。
+
+## Windows 本机复核轮 · 第二轮（2026-12-01）
+
+关闭 P0-01 / P0-08 / P0-12 / P0-18，补齐 V3 部署工件。证据见
+`ycg-v3-workspace/docs/ROUND2-VERIFICATION.md`。
+
+**新增**
+
+1. `v3/Dockerfile`：V3 运行时镜像（node 构建前端 → python 3.12 运行时），
+   构建期执行 `v3.bootstrap` 并保留哈希校验，非 root，含 HEALTHCHECK。
+   根目录 `Dockerfile` 仍服务 Legacy Streamlit，两者用途不同。
+2. `docker-compose.yml`：`api` + `worker` 共享单一数据卷（SQLite 与归档必须同卷）。
+   容器内绑定 `0.0.0.0` 仅为端口映射，`TrustedHostMiddleware` 允许列表未放宽。
+
+**修复（含上一轮的错误更正）**
+
+3. `science.py` 新增 `trained_handoff`，为 `egfr_rf` 补齐湿实验交接。
+   上一轮声明「6/6 路线已接入」有误，实际为 5/6：该路线输出由 `science.py`
+   内部独立分支生成，未经 `target_handoff`。现 6/6 均已逐路线实跑验证。
+   `egfr_rf` 交接显式写出类别不平衡：平衡准确率 0.5500，50 个阴性中仅 5 个被正确判定。
+
+**实测**
+
+- Pharm-Lab：离线 `Ran 13 tests OK (skipped=4)`；置 Vina 与 Open Babel 于 PATH 后
+  `OK (skipped=2)`，转通过者含 `test_real_executable_and_reproducible_archive`。
+- `egfr_rf`：1328 训练 / 278 测试，骨架交集 0，ROC-AUC 0.8768，平衡准确率 0.5500；
+  `model_id` 与 PHASE4 记载的冻结模型 SHA-256 一致，训练可复现。
+- `redock`：Vina 1.2.5 实跑，9 个姿势，最佳姿势重原子 RMSD **0.7389 Å**；
+  口袋中心与 pharm-lab README 记载逐位一致。
+- `feedback`：R `sleep` 配对检验 `mean_difference=1.58`、`ci95=[0.700114, 2.459886]`，
+  与 R 的 `t.test(paired=TRUE)` 一致；离线复算一致；错误父包被拒绝。
+
+**环境**
+
+AutoDock Vina 1.2.5（官方直链被重置，经镜像取得，SHA-256 `b5a23b22…`）；
+Open Babel 3.2.1；补装 `matplotlib-venn` / `pyvis` / `jsonpickle` 供 Pharm 测试。
+
+**修复：跨两仓库的测试时序脆弱性**
+
+`Streamlit AppTest` 默认墙钟预算为 3 秒。页面首次导入 rdkit / matplotlib / py3Dmol
+实测需 4.88 秒，超时被伪装成产品缺陷（`RuntimeError: AppTest script run timed out after 3(s)`），
+而页面行为本身正确。为 `tests/test_page_boundaries.py`（7 处）与
+`pharm-lab/tests/test_extended.py`（5 处）、`test_structure_lookup.py`（6 处）
+共 18 处 `AppTest.run()` 显式传入 `timeout=30`，断言强度不变。
+修复后：`test_page_boundaries.py` 10 passed；Pharm `OK (skipped=2)`；
+Legacy 全量 `75 passed, 1 skipped`。此类脆弱性会在冷启动或低配机器上随机失败，
+修复后结论与机器快慢解耦。
+
+**未完成**
+
+Docker 未安装，镜像与 compose 未实际运行；LLM 密钥缺失；Pharm-Lab 与 TCMSP 授权未确认；
+联网契约测试存在一次 `raw.githubusercontent.com` 超时（判为瞬时波动，未重试收口）。
+
+## Windows 本机复核轮（2026-12-01）
+
+在 Windows 10.0.26300 上以 Python 3.12.16（V3）与 3.11.15（Legacy）独立复核既有实现，
+并修复三项真实缺陷。详细证据见 `ycg-v3-workspace/docs/ROUND1-VERIFICATION.md`。
+
+**修复**
+
+1. `bootstrap.py`：Pharm-Lab 检出改为强制 `core.autocrlf=false` / `core.eol=lf`。
+   仓库 B 仅声明 `* text=auto`，在全局 `autocrlf=true` 下检出为 CRLF，导致 `CORE_HASHES`
+   字节校验必然失败。校验失败时现区分「行尾转换」与「真实内容变更」并给出可操作诊断。
+2. `archive.py` + 新增 `replay_compare.py`：跨平台离线复算引入分级判定。
+   原实现用字节相等比较，而 numpy/BLAS 的 SIMD 归约顺序在 MSVC 与 GCC 上不同，
+   导致同一输入产生 ULP 级差异（实测最大相对偏差 1.3e-15）并使复算恒失败。
+   现返回 `byte-identical` / `numerically-equivalent`（附最大相对偏差）/
+   `divergent` / `uncomparable`；结构、字符串、整数与超容差差异仍然失败。
+3. 新增 `handoff.py` 并接入全部 6 条路线：此前 `handoff.json` 仅 `target` 与
+   `herb_disease` 产出，`network`/`egfr_rf`/`egfr_external`/`redock` 缺失。
+   统一契约 `ycg-handoff/1` 要求每条命题带 `falsifier`、绑定内容寻址证据、
+   `signed_by_platform` 恒为 `false`，且拒绝含有实验方案细节的表述。
+
+**本机实测**
+
+- Legacy：`75 passed, 1 skipped`（跳过项为 `tests/test_task_runtime.py:33`，
+  Windows 无 POSIX SIGTERM）。与「76 项」的差异为平台限制，已记入部署注意事项。
+- V3：原 34 passed；新增 38 项后 **72 passed**，零回归。
+- 前端：`tsc --noEmit` + `vite build` 通过，单端口服务 SPA 与 API。
+- 真实科研路线端到端（在线获取，无模拟数据）：
+  `target`、`herb_disease`、`network` 均 `complete 复算通过`；
+  `egfr_external` 离线复算 `numerically-equivalent`。
+
+**实测科研数值（甘草 × DOID:9352）**
+
+成分 280 → OB/DL 筛得 92 → 交集 42 基因（含 EGFR：P00533 / 1956 / CHEMBL203）；
+STRING 身份核对 42/42，边 179；GO 检验 5407 项 q<0.05 284 项；
+KEGG 检验 320 项 q<0.05 101 项，最显著为 AGE-RAGE 糖尿病并发症通路（q=1.69e-10）。
+核心靶点排序 IL6 → AKT1 → TNF → EGFR → SERPINE1。
+
+**未完成**
+
+`egfr_rf` 训练重跑、Vina 实跑、真实实验数据回流、真实 LLM 密钥、Pharm-Lab 授权确认、
+Docker 与多用户部署、Pharm-Lab 四套件独立重跑。
+
 ## V3.0 阶段性集成
 
 本次集成引入独立的 Legacy 与 V3 CI，保留四阶段祖先提交。依赖特批仅适用于 #5、指定仓库与分支、稳定基准和单一文件 `v3/requirements.txt`，内容固定为 Git Blob `c4c2ee01cef2a728ff4c0a1f87c07ce558b453fa`。专项依据为 [PR #6](https://github.com/d7ftjy8n4j-cell/aidd-platform/pull/6)。

@@ -11,6 +11,10 @@ from streamlit.testing.v1 import AppTest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+# 页面首次导入（rdkit / matplotlib / py3Dmol）在冷启动主机上可超过 3 秒，
+# 而 AppTest 默认超时正好是 3 秒——超时会伪装成失败。显式放宽，断言不变。
+APP_TIMEOUT = 30
+
 
 @pytest.fixture(autouse=True)
 def offline(monkeypatch):
@@ -25,7 +29,7 @@ def test_smina_missing_shows_install_guidance(monkeypatch):
     monkeypatch.setattr(page, '_check_smina', lambda: False)
     app = AppTest.from_string(
         'from pages.molecular_docking import page_molecular_docking\npage_molecular_docking()'
-    ).run()
+    ).run(timeout=APP_TIMEOUT)
     assert not app.exception
     assert any('smina' in item.value.lower() for item in app.error)
 
@@ -34,7 +38,7 @@ def test_openmm_missing_shows_install_guidance(monkeypatch):
     from pages import page_mmgbsa as page
 
     monkeypatch.setattr(page, '_check_mmgbsa_deps', lambda: (['openmm'], []))
-    app = AppTest.from_string('from pages.page_mmgbsa import page_mmgbsa\npage_mmgbsa()').run()
+    app = AppTest.from_string('from pages.page_mmgbsa import page_mmgbsa\npage_mmgbsa()').run(timeout=APP_TIMEOUT)
     assert not app.exception
     assert any('OpenMM' in item.value for item in app.error)
 
@@ -48,8 +52,8 @@ def test_plip_missing_is_displayed_without_traceback(monkeypatch):
     app = AppTest.from_string(
         'from pages.protein_ligand_interaction import page_protein_ligand_interaction\n'
         'page_protein_ligand_interaction()'
-    ).run()
-    app.button[0].click().run()
+    ).run(timeout=APP_TIMEOUT)
+    app.button[0].click().run(timeout=APP_TIMEOUT)
     assert not app.exception
     assert any('PLIP 未安装' in item.value for item in app.error)
 
@@ -68,7 +72,7 @@ def test_pipeline_csv_page_handles_bad_and_single_row_uploads(monkeypatch, conte
         'from pages.page_automated_pipeline import page_automated_pipeline\n'
         'page_automated_pipeline()'
     ).run(timeout=20)
-    app.radio[0].set_value('批量上传CSV').run()
+    app.radio[0].set_value('批量上传CSV').run(timeout=APP_TIMEOUT)
     assert not app.exception
     assert any(expected in item.value for item in [*app.error, *app.success])
 
@@ -96,8 +100,8 @@ def test_corrupt_pdb_upload_page_shows_error(monkeypatch):
     monkeypatch.setattr(page.st, 'file_uploader', lambda *args, **kwargs: CorruptUpload(b'\xff'))
     app = AppTest.from_string(
         'from pages.molecular_docking import page_molecular_docking\npage_molecular_docking()'
-    ).run()
-    app.radio[0].set_value('上传PDB文件').run()
+    ).run(timeout=APP_TIMEOUT)
+    app.radio[0].set_value('上传PDB文件').run(timeout=APP_TIMEOUT)
     assert not app.exception
     assert any('PDB' in item.value for item in app.error)
 

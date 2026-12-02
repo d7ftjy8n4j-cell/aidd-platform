@@ -46,6 +46,23 @@ class Options(BaseModel):
     ppi_min: int | None = Field(default=None, strict=True, ge=150, le=1000)
     background: Literal["library", "drug"] | None = None
     structure_snapshot: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    max_screen: int | None = Field(default=None, strict=True, ge=100, le=10000)
+    top_k: int | None = Field(default=None, strict=True, ge=10, le=200)
+    ro5_only: bool | None = Field(default=None, strict=True)
+    ranking: Literal["score", "scaffold"] | None = None
+    candidates_sha: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+
+
+MAX_LIBRARY_BYTES = 5 * 1024 * 1024
+
+
+class CandidateUpload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)
+    ]
+    format: Literal["lines", "csv"] = "lines"
+    content_base64: str = Field(min_length=4, max_length=4 * ((MAX_LIBRARY_BYTES + 2) // 3))
 
 
 class Approval(BaseModel):
@@ -116,6 +133,45 @@ def prepare_structures(key: str):
         return prepare(key)
     except (ValueError, KeyError, RequestException, IndexError, UnicodeError) as exc:
         raise HTTPException(422, f"结构核对失败：{exc}") from exc
+
+
+@app.post("/api/projects/{key}/candidates", status_code=201)
+def upload_candidates(key: str, form: CandidateUpload):
+    """Accept a researcher's own compound library for the screen route.
+
+    Stored content-addressed so the archive can pin the exact bytes that were
+    screened. Anything unparsable is rejected here rather than failing later
+    inside the worker.
+    """
+    import base64
+    import binascii
+
+    from v3.screen import parse_library
+
+    project(key)
+    try:
+        raw = base64.b64decode(form.content_base64, validate=True)
+    except (ValueError, binascii.Error) as exc:
+        raise HTTPException(422, "化合物库编码无效") from exc
+    if len(raw) > MAX_LIBRARY_BYTES:
+        raise HTTPException(422, "化合物库超出容量上限（5 MiB）")
+    try:
+        frame = parse_library(raw, form.format)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    has_labels = "pIC50" in frame.columns
+    sha = store.add_candidates(
+        key,
+        raw,
+        {
+            "source": form.source,
+            "format": form.format,
+            "molecules": int(len(frame)),
+            "has_labels": has_labels,
+            "created": store.now(),
+        },
+    )
+    return {"sha256": sha, "molecules": int(len(frame)), "has_labels": has_labels}
 
 
 @app.post("/api/projects/{key}/approve", status_code=201)

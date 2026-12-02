@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -33,6 +34,7 @@ def db():
             status TEXT NOT NULL, message TEXT NOT NULL, created TEXT NOT NULL, archive TEXT);
           CREATE TABLE IF NOT EXISTS events(task TEXT NOT NULL REFERENCES tasks(id), stamp TEXT NOT NULL, message TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS structures(project TEXT NOT NULL REFERENCES projects(id), snapshot TEXT NOT NULL, payload BLOB NOT NULL, PRIMARY KEY(project,snapshot));
+          CREATE TABLE IF NOT EXISTS candidates(project TEXT NOT NULL REFERENCES projects(id), sha TEXT NOT NULL, payload BLOB NOT NULL, meta TEXT NOT NULL, created TEXT NOT NULL, PRIMARY KEY(project,sha));
           CREATE TABLE IF NOT EXISTS feedback(id TEXT PRIMARY KEY, task TEXT NOT NULL REFERENCES tasks(id),
             parent_sha TEXT NOT NULL, metadata TEXT NOT NULL, raw BLOB NOT NULL, raw_sha TEXT NOT NULL,
             created TEXT NOT NULL, review TEXT, result TEXT);
@@ -116,6 +118,26 @@ def submit(key: str, plan: dict, reviewer: str, options: dict | None = None) -> 
                 or options.get("background", "library") not in {"library", "drug"}
             ):
                 raise ValueError("PPI 阈值或富集背景无效")
+        elif plan["route"] == "screen":
+            allowed = {"max_screen", "top_k", "ro5_only", "ranking", "candidates_sha"}
+            if set(options) - allowed:
+                raise ValueError(
+                    "筛选路线只接受 max_screen、top_k、ro5_only、ranking、candidates_sha"
+                )
+            if "max_screen" in options and not 100 <= options["max_screen"] <= 10_000:
+                raise ValueError("max_screen 必须是 100–10000 的整数")
+            if "top_k" in options and not 10 <= options["top_k"] <= 200:
+                raise ValueError("top_k 必须是 10–200 的整数")
+            if "ro5_only" in options and not isinstance(options["ro5_only"], bool):
+                raise ValueError("ro5_only 必须是布尔值")
+            if "ranking" in options and options["ranking"] not in ("score", "scaffold"):
+                raise ValueError("ranking 只能是 score 或 scaffold")
+            if "candidates_sha" in options:
+                if not c.execute(
+                    "SELECT 1 FROM candidates WHERE project=? AND sha=?",
+                    (key, options["candidates_sha"]),
+                ).fetchone():
+                    raise ValueError("请先上传化合物库并确认其摘要")
         elif options:
             raise ValueError("当前路线不接受附加计算参数")
         try:
@@ -134,6 +156,38 @@ def submit(key: str, plan: dict, reviewer: str, options: dict | None = None) -> 
             raise ValueError("项目已有待执行或运行中的任务") from exc
         c.execute("INSERT INTO events VALUES(?,?,?)", (task, now(), "审核通过并排队"))
     return task
+
+
+def add_candidates(project_id: str, raw: bytes, meta: dict) -> str:
+    """Store an uploaded compound library, keyed by its own SHA-256."""
+    key = sha256(raw).hexdigest()
+    with db() as c:
+        if c.execute("SELECT 1 FROM projects WHERE id=?", (project_id,)).fetchone() is None:
+            raise KeyError(project_id)
+        c.execute(
+            "INSERT OR IGNORE INTO candidates VALUES(?,?,?,?,?)",
+            (project_id, key, raw, json.dumps(meta, ensure_ascii=False, sort_keys=True), now()),
+        )
+    return key
+
+
+def candidates(project_id: str, key: str | None = None) -> tuple[bytes, dict, str]:
+    """Return (raw, meta, sha) for the newest upload, or for a named one."""
+    with db() as c:
+        if key:
+            row = c.execute(
+                "SELECT payload, meta, sha FROM candidates WHERE project=? AND sha=?",
+                (project_id, key),
+            ).fetchone()
+        else:
+            row = c.execute(
+                "SELECT payload, meta, sha FROM candidates "
+                "WHERE project=? ORDER BY rowid DESC LIMIT 1",
+                (project_id,),
+            ).fetchone()
+    if row is None:
+        raise ValueError("当前项目没有已上传的化合物库")
+    return row["payload"], json.loads(row["meta"]), row["sha"]
 
 
 def cancel(project_id: str, task_id: str) -> bool:

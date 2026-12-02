@@ -214,5 +214,103 @@ def evaluate(csv, sources, progress, encoded):
               f"筛选用途门槛{passed}。独立列出的阴性压力组共 {len(stress)} 个分子，校准后特异度 {fmt(stress_cal['specificity'])}。"
               f"逐测定、类别基线、可靠性分箱和域内外表现见 summary.json；逐分子预测见 tables/external_predictions.csv。"
               "本次测定为回顾性抽取，结论限于入选测定和当前活性定义。")
-    return {"summary.json":encoded(summary),"report.md":report.encode(),
-            "tables/external_predictions.csv":pd.DataFrame(details).to_csv(index=False,lineterminator="\n").encode()}
+    outputs = {
+        "summary.json": encoded(summary),
+        "report.md": report.encode(),
+        "tables/external_predictions.csv": pd.DataFrame(details).to_csv(
+            index=False, lineterminator="\n"
+        ).encode(),
+    }
+    outputs["handoff.json"] = encoded(external_handoff(outputs, summary, gates, passed))
+    return outputs
+
+
+def external_handoff(outputs, summary, gates, passed_label):
+    """A handoff for a validation that did not clear its screening gate.
+
+    The honest next step for a model with no measured specificity is a
+    measurement, not a deployment. These propositions are stated so that a wet
+    lab can refute them, and the failing gates travel with the document.
+    """
+    from v3 import handoff as ho
+
+    cal = summary["calibrated"]
+    stress = summary["stress"]["calibrated"]
+    raw = summary["raw"]
+    spec = cal.get("specificity")
+    stress_spec = stress.get("specificity")
+    coverage = summary["coverage"]
+
+    def pct(x):
+        return "不可估计" if x is None else f"{x:.1%}"
+
+    propositions = [
+        ho.proposition(
+            "H1",
+            f"在独立前瞻样本上，该模型在固定阈值 0.5 下的特异度高于本次回顾性压力组结果"
+            f"（本次 {pct(stress_spec)}）。",
+            "若前瞻样本上的特异度仍接近零，则模型不适用于筛选用途，本命题被否定。",
+            "summary.json",
+        ),
+        ho.proposition(
+            "H2",
+            f"本次被模型判为阳性的分子中，经体外活性测定确认为真实活性的比例高于压力组表现"
+            f"（压力组平衡准确率 {pct(stress.get('balanced_accuracy'))}）。",
+            "若体外测定确认率与随机或基线相当，则模型的排序能力未被证实，本命题被否定。",
+            "tables/external_predictions.csv",
+        ),
+        ho.proposition(
+            "H3",
+            f"适用域判定（Tanimoto ≥ 0.4 且描述符在训练范围内）能富集真实活性分子；"
+            f"本次域内覆盖率 {pct(coverage)}。",
+            "若域内外分子的实测活性比例无差别，则适用域没有筛选价值，本命题被否定。",
+            "tables/external_predictions.csv",
+        ),
+    ]
+    assays = [
+        ho.assay(
+            "候选分子体外活性测定（如激酶活性 IC50）",
+            "检验 H2：模型的阳性判定能否被真实活性支持",
+            "剂量-反应曲线与 IC50 区间，含阳性与溶剂对照",
+        ),
+        ho.assay(
+            "前瞻性盲法样本评估",
+            "检验 H1：在未用于调参的独立样本上重估特异度与灵敏度",
+            "预先注册的样本集合与固定决策阈值",
+        ),
+        ho.assay(
+            "结构类似性与适用域验证",
+            "检验 H3：域内外分层后的实测活性差异",
+            "按 Tanimoto 分层统计的实测活性比例",
+        ),
+    ]
+    failing = [k for k, v in gates.items() if not v]
+    return ho.build(
+        "egfr_external",
+        outputs,
+        propositions,
+        assays,
+        [
+            "核对 ChEMBL 测定的原始条件（细胞系、底物、ATP 浓度）是否与训练数据可比",
+            "确认整项测定排除规则没有引入有利的选择偏倚",
+            f"审查未通过的门槛项：{', '.join(failing) if failing else '无'}",
+            "预先注册前瞻验证的样本集合与判定阈值，避免事后调整",
+            "登记失败结果；不得以随机划分指标替代前瞻性性能",
+        ],
+        f"本次外部核验结论为「{passed_label}」。回顾性抽取的测定不能替代前瞻性验证，"
+        "类别比例也不能外推到真实筛选人群。样本量需由研究者按目标效应另行设计。",
+        does_not_establish=[
+            "平台不具备实验设备，未执行任何测量",
+            "回顾性数据库标签不等于前瞻性筛选用途的证据",
+            "本交接不是实验方案，样本量、剂量与对照需由研究者设计",
+        ],
+        context={
+            "external_n": summary["external_n"],
+            "screening_gate_passed": summary["screening_gate_passed"],
+            "coverage": coverage,
+            "calibrated_balanced_accuracy": cal.get("balanced_accuracy"),
+            "calibrated_specificity": spec,
+            "stress_specificity": stress_spec,
+            "raw_specificity": raw.get("specificity"),
+        },
+    )
