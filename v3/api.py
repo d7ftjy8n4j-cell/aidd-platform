@@ -89,6 +89,20 @@ class OmicsUpload(BaseModel):
     )
 
 
+class PaperUpload(BaseModel):
+    """One uploaded paper (UTF-8 text) for the local literature index."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
+    ]
+    pmid: str | None = Field(default=None, max_length=20)
+    doi: str | None = Field(default=None, max_length=120)
+    content_base64: str = Field(
+        min_length=4, max_length=4 * ((MAX_LIBRARY_BYTES + 2) // 3)
+    )
+
+
 class DockingUpload(BaseModel):
     """One uploaded batch-docking input: the receptor structure or the ligand library."""
 
@@ -386,6 +400,40 @@ def upload_md_file(key: str, form: MDUpload):
         {"source": form.source, "created": store.now(), **detail},
     )
     return {"sha256": sha, "kind": kind, **detail}
+
+
+@app.post("/api/projects/{key}/paper-files", status_code=201)
+def upload_paper(key: str, form: PaperUpload):
+    """Accept one paper as UTF-8 text for the local literature index.
+
+    Decoded here so a binary file or an empty upload is refused before a task is
+    queued. PDF extraction is not attempted: a PDF's bytes are not text, and
+    pretending otherwise would index garbage.
+    """
+    import base64
+    import binascii
+
+    project(key)
+    try:
+        raw = base64.b64decode(form.content_base64, validate=True)
+    except (ValueError, binascii.Error) as exc:
+        raise HTTPException(422, "文件编码无效") from exc
+    if len(raw) > MAX_LIBRARY_BYTES:
+        raise HTTPException(422, "文件超出容量上限（5 MiB）")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(422, "文件必须是 UTF-8 文本；PDF 需先转成文本再上传") from exc
+    if len(text.strip()) < 40:
+        raise HTTPException(422, "正文过短（少于 40 字符），没有索引价值")
+    sha = store.add_upload(
+        key,
+        "paper",
+        raw,
+        {"name": form.name, "pmid": form.pmid, "doi": form.doi,
+         "created": store.now(), "chars": len(text)},
+    )
+    return {"sha256": sha, "kind": "paper", "chars": len(text), "name": form.name}
 
 
 @app.post("/api/projects/{key}/docking-files", status_code=201)

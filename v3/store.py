@@ -251,6 +251,21 @@ def add_upload(project_id: str, kind: str, raw: bytes, meta: dict) -> str:
     return key
 
 
+def uploads(project_id: str, kind: str) -> list[tuple[bytes, dict, str]]:
+    """Every uploaded file of one kind, oldest first.
+
+    The literature route indexes all uploaded papers, so it needs the list; the
+    single-file routes keep using `upload` and get the newest one.
+    """
+    with db() as c:
+        rows = c.execute(
+            "SELECT payload, meta, sha FROM uploads WHERE project=? AND kind=? "
+            "ORDER BY rowid",
+            (project_id, kind),
+        ).fetchall()
+    return [(row["payload"], json.loads(row["meta"]), row["sha"]) for row in rows]
+
+
 def upload(project_id: str, kind: str) -> tuple[bytes, dict, str]:
     """The newest uploaded file of one kind, with its metadata."""
     with db() as c:

@@ -23,6 +23,38 @@ from v3 import handoff as ho
 from v3 import rag
 
 
+def load_papers(project_id):
+    """Load every uploaded paper for the literature route, content-addressed."""
+    import json as _json
+
+    from v3 import store
+    from v3.science import digest
+
+    papers = []
+    for raw, meta, sha in store.uploads(project_id, "paper"):
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        papers.append({"name": meta.get("name") or sha[:12], "text": text,
+                       "pmid": meta.get("pmid"), "doi": meta.get("doi")})
+    if not papers:
+        return {}
+    payload = _json.dumps(papers, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    return {
+        "papers.json": (
+            payload,
+            {
+                "url": "upload:local-papers",
+                "method": "upload",
+                "params": {"count": len(papers)},
+                "retrieved_utc": None,
+                "sha256": digest(payload),
+            },
+        )
+    }
+
+
 def analyze(state, options, progress, encoded):
     """Retrieve literature for the research question and package it.
 
@@ -50,6 +82,24 @@ def analyze(state, options, progress, encoded):
 
     progress(f"核对 {len(citations)} 条引用的 PMID / DOI")
     summary = rag.summarise(citations)
+
+    # Uploaded papers are indexed locally. Retrieval is BM25 over chunks, which is
+    # lexical: the labels below say so instead of implying semantic recall.
+    from v3 import rag_index
+
+    local = None
+    passages = []
+    papers_raw = state["sources"].get("papers.json")
+    if papers_raw:
+        papers = json.loads(papers_raw[0].decode("utf-8"))
+        progress(f"为用户上传的 {len(papers)} 篇文献建立本地词法索引")
+        try:
+            index = rag_index.build(papers)
+            passages = rag_index.search(index, term, k=rag_index.DEFAULT_K)
+            local = {**rag_index.summarise(index), "query": term[: rag.MAX_QUERY],
+                     "n_hits": len(passages)}
+        except rag_index.RagError as exc:
+            local = {"available": False, "reason": str(exc)}
 
     rows = [
         {
@@ -86,13 +136,41 @@ def analyze(state, options, progress, encoded):
                 "full_text_obtained": False,
                 "evidence_level": rag.EVIDENCE_LEVEL,
                 "note": summary["note"],
+                "local_literature_index": local,
             }
         ),
         "tables/citations.csv": _csv(rows),
+        **(
+            {"tables/passages.csv": _passages_csv(passages)}
+            if passages
+            else {}
+        ),
         "report.md": _report(term, url, citations, summary, meta).encode("utf-8"),
     }
+    if local and passages:
+        heading = chr(10) + '## 本地文献（用户上传）' + chr(10) + chr(10)
+        outputs['report.md'] += heading.encode('utf-8')
+        tail = (
+            f"对 {local['n_documents']} 篇上传文献建立词法索引（BM25），"
+            f"命中 {len(passages)} 段。这是**词法**检索，不是神经语义检索："
+            "措辞差异大时可能检不到。每条命中都带 chunk_id 与来源文件，"
+            "可在 tables/passages.csv 回溯原文段落。" + chr(10)
+        )
+        outputs['report.md'] += tail.encode('utf-8')
     outputs["handoff.json"] = encoded(_handoff(outputs, citations, summary))
     return outputs
+
+
+def _passages_csv(passages):
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\n")
+    writer.writerow(("rank", "score", "chunk_id", "source", "text"))
+    for passage in passages:
+        writer.writerow(
+            (passage["rank"], passage["score"], passage["chunk_id"],
+             passage["source"], passage["text"])
+        )
+    return buf.getvalue().encode("utf-8")
 
 
 def _csv(rows):

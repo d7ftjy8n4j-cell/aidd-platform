@@ -41,6 +41,12 @@ YCG_OFFLINE=1 python -m v3.start --port 8000                       # 之后可�
 离线模式下缓存即使超过 TTL 也会被使用，但会报告 `freshness: stale` 与 `cache_age_s`；
 完全没有缓存时仍然明确失败并给出 URL，不联网补取、不用替代数据。
 
+## 本地文献索引（词法）
+`POST /api/projects/{key}/paper-files` 接收 UTF-8 文本（≤5 MiB、≥40 字符；PDF 字节被拒并提示先转文本）。
+`literature` 路线用 `v3/rag_index.py` 建 BM25 索引（拉丁词 + 中文二元组），归档写
+`tables/passages.csv` 与 `summary.local_literature_index`，报告写明**这是词法检索、不是神经语义检索**。
+去重按 DOI → PMID → 归一化标题归并并保留 `merged_from` 来源链。
+
 ## 前端四个入口
 `科研工作台`（11 条路线流程与审核门禁）、`文献中心`（Europe PMC 检索 → PMID 核对 → 题录表，
 仍走同一审核流程）、`证据中心`（任务 × 模型 ID × 数据卡/模型卡摘要 × 加性残差 × 科研包下载）、
@@ -86,7 +92,7 @@ docker compose up --build              # api + worker，共享 studio-data 卷
 
 ```bash
 # V3（需要 conda ycg-v3 与 v3.bootstrap）
-python -m pytest v3/tests -q                       # 559 passed, 3 skipped
+python -m pytest v3/tests -q                       # 572 passed, 3 skipped
 
 # Pharm-Lab（独立仓库，需 matplotlib-venn / pyvis）
 cd ../pharm-lab && python -m unittest discover -s tests   # 13 tests, skipped=2

@@ -68,10 +68,12 @@
 | 要求 | 状态 | 说明 |
 |---|---|---|
 | 文献关键词检索、PMID/DOI 校验、证据等级 | **已具备** | `v3/rag.py` |
-| 用户上传论文 | **未开始** | 无上传入口与解析 |
-| 文献分段、向量索引、语义检索、重排序 | **未开始** | 无 embedding、无向量库（pgvector 未引入） |
+| 用户上传论文 | **已具备（文本）** | `POST /api/projects/{key}/paper-files`：UTF-8 文本、≤5 MiB、≥40 字符；非 UTF-8（如 PDF 字节）被拒并提示先转文本。PDF 解析未做 |
+| 文献分段 | **已具备** | `rag_index.split_text`：按段落切分，超长段在句末切，硬切会标记 `hard_cut`；**短段落保留**（一句话可能就是答案） |
+| 词法检索与排序 | **已具备（本轮）** | `rag_index.BM25`：拉丁词 + 中文二元组；`literature` 路线对上传文献出 `tables/passages.csv`（rank/score/chunk_id/source/text）与 `summary.local_literature_index`。实测 1 篇 4 段命中 3 条 |
+| 语义检索（embedding）与重排序 | **未开始** | 无 embedding 模型、无向量库；`method` 与 `note` 明确写「词法检索，不是神经语义检索」 |
 | 撤稿 / 更正状态提示 | **已具备** | `rag.py` 把带 retraction / correction / expression-of-concern 标注的记录归为 `claim_type="retracted"`，`literature.py` 在摘要与报告中单列 `retracted_or_corrected` 计数 |
-| 文献去重 | **未开始** | `rag.py` 按 PMID 收敛同一记录的重复引用，未做跨库（PMID/DOI/预印本）同一研究归并 |
+| 文献去重 | **已具备（本轮）** | `rag_index.dedupe`：按 DOI → PMID → 归一化标题归并，保留 `merged_from` 来源链并返回合并数；`rag.py` 仍按 PMID 收敛同一响应内的重复引用 |
 
 ### §13 组学
 

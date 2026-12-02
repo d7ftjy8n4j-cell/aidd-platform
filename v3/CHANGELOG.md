@@ -1,5 +1,46 @@
 # V3.0 P0 首轮
 
+## 本地文献索引：上传 / 分段 / BM25 / 去重 · 第二十七轮（2026-12-02）
+
+§12 要求「用户上传论文、文献分段、检索重排序、文献去重」。此前 `rag.py` 只有 Europe PMC
+题录关键词检索，用户自己手上的综述完全进不了平台。
+
+**先划清边界**：没有 embedding 模型，也没有向量库。所以本轮做的是**词法**能力，
+并且在方法名、摘要 note、报告正文三处都写「词法检索，不是神经语义检索」——
+把 BM25 叫成语义检索是最容易犯、也最难被发现的错。
+
+**`v3/rag_index.py`（新）**
+
+| 能力 | 实现 |
+|---|---|
+| 分段 | `split_text`：按段落切；超长段在句末切，找不到句末则硬切并标 `hard_cut`；**短段落保留**——一句话可能就是答案（第一版丢掉了它，检索直接返回 0 条，被测试抓到） |
+| 检索 | `BM25`（k1=1.5, b=0.75）：拉丁词小写切分 + 中文二元组；`search` 返回 rank/score/chunk_id/source/text |
+| 去重 | `dedupe`：DOI → PMID → 归一化标题，归并后保留 `merged_from` 来源链并返回合并数 |
+
+**接线**：`POST /api/projects/{key}/paper-files`（UTF-8 文本、≤5 MiB、≥40 字符；PDF 字节被拒
+并提示先转文本）；`literature` 路线在拿到题录后，对上传文献建索引并出
+`tables/passages.csv` + `summary.local_literature_index`，报告追加「本地文献（用户上传）」小节。
+Worker 为 literature 路线装载上传件（`load_papers`），因此上传→审核→运行链路是通的。
+
+**实跑（HTTP + 真实 Worker）**
+
+```
+project 859bea9e…   upload 201  chars 258  sha 2e1e70ae…
+RESULT complete 复算通过   归档 12 成员
+local_literature_index: n_documents 1 / n_chunks 4 / n_hits 3
+  method BM25（拉丁词 + 中文二元组；词法检索，不是神经语义检索）
+passages.csv: 1 0.508832 egfr-resistance-review.txt#1 …
+              2 0.318735 egfr-resistance-review.txt#2 "…T790M 突变在 ATP 口袋入口…"
+```
+
+**测试**：新增 `test_rag_index.py` 8 项（分词、分段与短段保留、句末切分、BM25 命中、
+空查询/空语料拒绝、去重与 merged_from、标题归一化、方法自述）、`test_paper_upload.py` 3 项
+（UTF-8 接受、二进制拒绝、过短拒绝）、`test_literature.py` 2 项（上传后索引与口径、无上传时保持纯远程）；
+全量 **572 passed / 3 skipped**（103.04 s）。
+
+**文档**：GAPS 的上传/分段/检索/去重四行据实改写（语义检索仍标未开始）、FEATURE_MATRIX 新增行、
+STATE 新增小节、ACCEPTANCE 测试数同步。
+
 ## 前端四中心 + 系统自检 · 第二十六轮（2026-12-02）
 
 §17 要求把单页工作台拆成功能中心。此前是一个页面 + 路线下拉：文献结果、证据摘要、环境状态

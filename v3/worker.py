@@ -63,6 +63,10 @@ def one() -> bool:
             from v3.md_route import load_uploads as load_md
 
             sources = load_md(record["project_id"])
+        elif record["approved_plan"]["route"] == "literature":
+            from v3.literature import load_papers as load_literature
+
+            sources = load_literature(record["project_id"])
         elif record["approved_plan"]["route"] == "docking_batch":
             from v3.docking_batch import load_uploads as load_batch
 
