@@ -112,7 +112,7 @@
 |---|---|---|
 | SVG/PDF/PNG/TIFF/CSV/JSON/ZIP | **已具备** | `figures.py`、`archive.py` |
 | Word、Excel 导出 | **已具备（本轮）** | `v3/exports.py`：每个归档附 `report.docx`（摘要表 + 报告正文 + 结果表）与 `tables.xlsx`（每表一页；无表时回落为摘要页）；同输入字节稳定；缺库时写 `export-unavailable.txt` 说明缺哪个库与安装命令，而不是静默缺失 |
-| Venn | **未开始（有明确原因）** | 归档里只有交集表 `tables/intersection.csv`，没有交集两侧的集合级表；画 Venn 会成为估计。需先新增 `tables/target_sets.csv`（成分侧/疾病侧各自靶点）再画 |
+| Venn | **已具备（本轮）** | `network` 与 `herb_disease` 两条路线新增 `tables/target_sets.csv`（side=drug|disease + gene）；`figures.venn_targets` 从该表重算两侧与交集计数并出 `target-venn` 四格式。实测 `herb_disease` 归档 26 成员、交集 42 个基因、四张图齐备、复算通过 |
 | 化学空间 | **已具备（本轮）** | `figures.chemical_space` 由 `tables/screen_space.csv` 渲染 `screen-chemical-space` 四格式；轴标注 PC1/PC2 解释方差（实测 10.6% / 6.3%），并写明是 PCA 投影 |
 | SHAP 图 | **已具备（本轮）** | `figures.shap_importance` 由 `tables/shap_contributions.csv` 出 `screen-shap` 四格式（各特征平均 |SHAP|，轴标写明是模型算术归因） |
 | GSEA 图、相互作用图 | **未开始** | GSEA 只有 `tables/gsea.csv`；PLIP 未安装 |

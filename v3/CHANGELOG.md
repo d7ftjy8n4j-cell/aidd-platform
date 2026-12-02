@@ -1,5 +1,40 @@
 # V3.0 P0 首轮
 
+## 两侧靶点 Venn + 路由结构守卫 · 第二十八轮（2026-12-02）
+
+GAPS 里 Venn 一直标着「未开始（有明确原因）」：归档只有交集表，画 Venn 就是估计。
+本轮先把**两侧**补齐，再画图。
+
+**`tables/target_sets.csv`**：`network` 与 `herb_disease` 两条路线输出
+`side=drug|disease` + `gene` 的长表。新增成员属于 `added_members_not_in_archive`，
+旧归档仍可复算。
+
+**`figures.venn_targets`**：从这张表重算两侧计数与交集，出 `target-venn` 四格式；
+表缺失或只有一侧时**不出图**（返回空），所以旧归档不会被一张估算的图污染。
+
+**实跑（`YCG_OFFLINE=1`，走已装离线包）**
+
+```
+herb_disease  complete 复算通过   归档 26 成员
+tables/target_sets.csv · figures/target-venn.{svg,pdf,tiff,png}
+tables/intersection.csv 42 个基因
+```
+
+**过程中自己造成并修掉的一个结构事故（记录下来）**
+
+用脚本把 `_target_sets()` 插到 `network.analyze` 与 `science.run` 的**函数体中间**，
+于是函数体被从插入点切断：后面的几百行变成助手函数里的不可达代码，`run` 变成返回 `None`。
+表现是任务 `failed: TypeError: 'NoneType' object is not a mapping`，而单元测试当时仍全绿
+（因为没人测「run 返回了什么」）。修复方式是把两个助手移到模块末尾，并新增
+`test_route_structure.py` 4 项守卫：`science.run` 仍含 `def table(`、`network.analyze`
+仍含 `return outputs`、未知路线仍被拒、两个助手在模块级可调用。
+
+**测试**：新增 `test_venn.py` 4 项（计数来自表、无表不出图、单侧拒绝、重复基因不放大）
++ `test_route_structure.py` 4 项；全量 **580 passed / 3 skipped**（104.79 s）。
+
+**文档**：GAPS 的 Venn 行改为已具备并删掉「有明确原因」、FEATURE_MATRIX 新增行、
+STATE 新增小节、ACCEPTANCE 测试数同步。
+
 ## 本地文献索引：上传 / 分段 / BM25 / 去重 · 第二十七轮（2026-12-02）
 
 §12 要求「用户上传论文、文献分段、检索重排序、文献去重」。此前 `rag.py` 只有 Europe PMC

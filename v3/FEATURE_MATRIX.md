@@ -8,7 +8,7 @@
 
 | 项 | 实测 |
 |---|---|
-| V3 测试 | **572 passed, 3 skipped**（103.04 s） |
+| V3 测试 | **580 passed, 3 skipped**（104.79 s） |
 | Legacy 回归 | **76**（收口前最后实测；Streamlit 平台已移出主线，见标签 `legacy-v2-final`） |
 | Pharm 回归 | **13 tests OK**（含联网开关，116.67 s） |
 | 压力/容量 | `v3/tests/stress_probe.py` 5 组 10 断言全通过 |
@@ -28,6 +28,7 @@
 | 靶点专属 RF 训练（骨架留出） | A | 1328/278，骨架交集 0，ROC-AUC 0.8768，平衡准确率 0.5500；`model_id` 与 PHASE4 一致 |
 | 数据卡 / 模型卡 | **A** | `v3/cards.py`：`egfr_rf` 与 `screen` 归档写 `cards/dataset-card.json`、`cards/model-card.json`、`cards/model-card.md`，摘要记两者 SHA-256。靶点白名单只含 CHEMBL203（未登记靶点拒发卡）；`calibration.state=calibrated` 必须同时带 method 与 evidence；外部核验缺省 `not_run_in_this_archive`。实测 `screen` 归档 26 成员含 3 张卡、复算通过 |
 | 离线数据包与离线重跑 | **A** | `v3/offline_pack.py`（export/verify/install）+ 离线读取忽略 TTL 并记录新鲜度；16 条目 / 4.0 MB 的 pack 覆盖 `target`、`literature`、`redock`、`herb_disease`、`network`、`egfr_rf`，全部离线 `complete / 复算通过` |
+| Venn（两侧靶点） | **A** | `tables/target_sets.csv` + `figures.venn_targets`；计数从归档表重算，表缺失即不出图（旧归档不会被估计的图污染）；实测 herb_disease 交集 42、归档 26 成员含四张图 |
 | 本地文献索引（上传/分段/BM25/去重） | **A（词法）** | `v3/rag_index.py` + `POST /paper-files`；`literature` 路线实跑 1 篇 / 4 段 / 命中 3 条，归档含 `tables/passages.csv` 与 `summary.local_literature_index`，报告写明「词法检索，不是神经语义检索」 |
 | 前端四中心 | **A** | `Centers.tsx`：文献（Europe PMC 检索→PMID 核对→题录表）、证据（任务/模型/卡片摘要/残差/下载）、系统（`/api/system`）；`tsc --noEmit` 与 `vite build` 通过，`/` 实测 200 |
 | 系统自检接口 | **A** | `GET /api/system`：11 路线、引擎 installed=[vina] / supported=[smina,vina]、Open Babel 路径、可选组件 openmm/shap/docx/openpyxl 均 True（本机实测）、离线与缓存策略；5 项测试含「不返回密钥」 |

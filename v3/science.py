@@ -499,6 +499,7 @@ def run(
             ("drug_mapping", drug_audit),
             ("disease_mapping", disease_audit),
             ("intersection", pd.DataFrame({"gene": shared})),
+            ("target_sets", _target_sets(drug, disease)),
         ]:
             table(name, df)
         summary.update(
@@ -522,6 +523,7 @@ def run(
             output["report.md"] = (
                 "本次交集未支持 EGFR，停止靶点衔接。见映射审计与交集表。".encode()
             )
+            _attach_overlap_figure(output, captures, route)
             return output
 
     if route == "egfr_external":
@@ -743,4 +745,32 @@ def run(
     ]
     output["report.md"] = "\n".join(lines).encode()
     ho.attach_levels(output, doc)
+    if route == "herb_disease":
+        _attach_overlap_figure(output, captures, route)
     return output
+
+
+def _attach_overlap_figure(output, captures, route):
+    """Render the two-set Venn when the route has both sides of the intersection."""
+    if captures is None:
+        return
+    from v3 import figures
+
+    captures.update(figures.render(route, output))
+
+
+def _target_sets(drug, disease):
+    """Both sides of the intersection as one long table.
+
+    A Venn diagram needs the sets, not just the overlap: drawing one from an
+    intersection-only table would be an estimate. Written here so the figure and
+    the counts come from the same archived rows.
+    """
+    frame = pd.concat(
+        [
+            pd.DataFrame({"side": "drug", "gene": sorted(set(drug.gene))}),
+            pd.DataFrame({"side": "disease", "gene": sorted(set(disease.gene))}),
+        ],
+        ignore_index=True,
+    )
+    return frame

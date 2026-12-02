@@ -41,6 +41,11 @@ YCG_OFFLINE=1 python -m v3.start --port 8000                       # 之后可�
 离线模式下缓存即使超过 TTL 也会被使用，但会报告 `freshness: stale` 与 `cache_age_s`；
 完全没有缓存时仍然明确失败并给出 URL，不联网补取、不用替代数据。
 
+## 两侧靶点 Venn
+`network`、`herb_disease` 两条路线归档 `tables/target_sets.csv`（side=drug|disease + gene），
+`figures.venn_targets` 从该表重算两侧计数与交集并出 `target-venn` 四格式；**表缺失就不出图**，
+避免用交集表估一个 Venn。
+
 ## 本地文献索引（词法）
 `POST /api/projects/{key}/paper-files` 接收 UTF-8 文本（≤5 MiB、≥40 字符；PDF 字节被拒并提示先转文本）。
 `literature` 路线用 `v3/rag_index.py` 建 BM25 索引（拉丁词 + 中文二元组），归档写
@@ -92,7 +97,7 @@ docker compose up --build              # api + worker，共享 studio-data 卷
 
 ```bash
 # V3（需要 conda ycg-v3 与 v3.bootstrap）
-python -m pytest v3/tests -q                       # 572 passed, 3 skipped
+python -m pytest v3/tests -q                       # 580 passed, 3 skipped
 
 # Pharm-Lab（独立仓库，需 matplotlib-venn / pyvis）
 cd ../pharm-lab && python -m unittest discover -s tests   # 13 tests, skipped=2

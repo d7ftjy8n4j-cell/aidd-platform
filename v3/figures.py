@@ -173,6 +173,42 @@ def screen_scores(outputs):
     return _emit(fig, "screen-scores")
 
 
+def venn_targets(outputs):
+    """Two-set Venn of the drug side and the disease side, counts from the table.
+
+    GAPS listed this as blocked: the archive only held the intersection, so a
+    Venn would have been an estimate. `tables/target_sets.csv` now carries both
+    sides, and this figure re-derives every number from it, so the picture cannot
+    disagree with the table.
+    """
+    df = _read(outputs, "tables/target_sets.csv")
+    if df is None or df.empty or not {"side", "gene"} <= set(df.columns):
+        return {}
+    sets = {side: set(group["gene"].dropna().astype(str)) for side, group in df.groupby("side")}
+    if len(sets) != 2:
+        return {}
+    (left_name, left), (right_name, right) = sorted(sets.items())
+    shared = left & right
+    left_only, right_only = left - right, right - left
+
+    fig, ax = plt.subplots(figsize=(FIG_W * 0.8, FIG_H * 0.8))
+    ax.add_patch(plt.Circle((0.38, 0.5), 0.3, alpha=0.45, color=PALETTE["primary"]))
+    ax.add_patch(plt.Circle((0.62, 0.5), 0.3, alpha=0.45, color=PALETTE["accent"]))
+    ax.text(0.28, 0.5, str(len(left_only)), ha="center", va="center", fontsize=12)
+    ax.text(0.50, 0.5, str(len(shared)), ha="center", va="center", fontsize=12, weight="bold")
+    ax.text(0.72, 0.5, str(len(right_only)), ha="center", va="center", fontsize=12)
+    ax.text(0.22, 0.88, f"{left_name} ({len(left)})", ha="center", fontsize=9)
+    ax.text(0.78, 0.88, f"{right_name} ({len(right)})", ha="center", fontsize=9)
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    ax.set_title(
+        f"Target sets: {len(left)} vs {len(right)}, shared {len(shared)}"
+    )
+    return _emit(fig, "target-venn")
+
+
 def chemical_space(outputs):
     """PCA projection of the deck with the shortlisted molecules marked.
 
@@ -253,8 +289,9 @@ def druglikeness(outputs):
 
 
 RENDERERS = {
-    "network": (enrichment_bubble, core_targets),
+    "network": (enrichment_bubble, core_targets, venn_targets),
     "screen": (screen_scores, druglikeness, chemical_space, shap_importance),
+    "herb_disease": (venn_targets,),
 }
 
 
