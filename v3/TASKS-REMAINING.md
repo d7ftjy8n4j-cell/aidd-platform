@@ -19,7 +19,7 @@
 | R-03 | P0 | 分支 `v3/p0-container-llm-screen` 的去向（push / 合 master / 保留本地） | 0.2 h | 人工决策 | 待办 |
 | R-04 | P0 | 证据等级字段 `evidence_level`（文献/数据库/组学/ML/结构/生化/细胞/动物/临床） | 4–6 h | — | **已验收** |
 | R-05 | P0 | 论文级图表第二批：ROC / PR / 混淆矩阵 / 校准曲线 | 6–8 h | R-04 | **已验收** |
-| R-06 | P1 | RAG 最小闭环：Europe PMC 检索 → PMID 校验 → 分段 → 引用标注 | 2–3 d | — | 待办 |
+| R-06 | P1 | RAG 最小闭环：Europe PMC 检索 → PMID 校验 → 分段 → 引用标注 | 2–3 d | — | **已验收** |
 | R-07 | P1 | RAG 第二阶段：向量索引 + 重排序 + 撤稿/更正提示 | 2–3 d | R-06 | 待办 |
 | R-08 | P1 | 多假设输出（H1..Hn + 支持/反对证据表 + 冲突检测） | 1–2 d | R-04 | 待办 |
 | R-09 | P1 | 湿实验数据扩展：qPCR / WB / ELISA / 细胞活性 + 4PL 剂量响应 + 效应量/CI | 2 d | — | 待办 |
@@ -85,12 +85,12 @@
 ### R-06 · RAG 最小闭环
 
 - **目标**：第 2 步「文献检索与研究空白分析」不再断。
-- **涉及文件**：新建 `v3/rag.py`；`v3/planner.py`（新增 `search_literature` 工具）；`v3/science.py`（新路线 `literature` 或作为计划的前置步骤）；`v3/store.py`（缓存表）。
-- **实施方式**：Europe PMC REST（免 key，`https://www.ebi.ac.uk/europepmc/webservices/rest/search`）→ 保存原始响应 → 按段落切分 → 关键词检索（第一版不做向量）→ 每条引用带 PMID/DOI 与「已发表事实 / 作者推测 / AI 推断」标签 → 未取全文则显式声明。
-- **验收标准**：给定问题返回 ≥10 条带 PMID 的结果；PMID 格式校验；引用不存在于返回集时拒绝生成；原始响应与 SHA-256 入包；report 不出现「已读全文」而实际未取全文。
-- **测试命令**：`python -m pytest v3/tests/test_rag.py -q`（含离线 fixture）。
-- **已知限制**：Europe PMC 限速；第一版无向量检索、无全文 PDF 解析；中文文献覆盖弱。
-- **后续依赖**：R-07、R-14、R-15。
+- **涉及文件**：新建 `v3/rag.py`（检索与校验）、`v3/literature.py`（路线）、`v3/tests/test_rag.py`、`v3/tests/test_literature.py`；`v3/science.py`（ROUTES + 调度 + question 透传）、`v3/planner.py`（Plan 接受 `literature`）、`v3/handoff.py`（ROUTES）、`v3/api.py`（Options + result 预览）、`v3/store.py`（选项校验）、`v3/worker.py`（传 question）、前端 `main.tsx` / `PhaseTwo.tsx`。
+- **实施方式**：Europe PMC REST（免 key）→ **保存原始响应字节**并入包 → 逐条归一化为引用 → `verify()` 逐条核对 PMID/DOI **必须都在本次响应中**（规则是「全部」不是「任一」：真 DOI 不能为假 PMID 背书）→ 按记录自身 `pubTypeList` 标注声明类型（reported / review / method / retracted / suggested）→ 证据等级 `literature` → 报告与交接都写明**未获取全文**、**不判断研究空白**。
+- **验收标准**：返回带 PMID 的结果；PMID/DOI 格式校验；引用不在本次响应中即拒绝生成；原始响应与 SHA-256 入包；报告与交接不出现「已读全文」；撤稿/更正记录被标出而非丢弃；界面可选择该路线并显示引用表。
+- **测试命令**：`python -m pytest v3/tests/test_rag.py v3/tests/test_literature.py -q`（21 + 14 项）、`python -m pytest v3/tests -q`（187 passed）。
+- **已知限制**：**只做检索与校验，不做向量检索、不做分段重排、不下载全文 PDF**（向量与重排归 R-07）；中文文献覆盖弱；Europe PMC 实测 21 s（限速）；`suggested`（作者推测）类型当前无法从元数据可靠判定，故未自动标注——宁可缺标签也不错标。
+- **后续依赖**：R-07、R-14、R-15。**状态：已验收**。
 
 ### R-07 · RAG 第二阶段
 

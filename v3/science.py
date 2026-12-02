@@ -68,6 +68,11 @@ ROUTES = {
         "核查 CHEMBL50 的 IC50 记录及 PubChem 结构标识",
         "计算 12 项分子描述符",
     ],
+    "literature": [
+        "按问题检索 Europe PMC 题录",
+        "逐条核对 PMID / DOI 是否来自本次响应",
+        "按声明类型与证据等级标注引用",
+    ],
 }
 
 
@@ -375,6 +380,7 @@ def run(
     progress: Callable[[str], None],
     options: dict | None = None,
     captures: dict | None = None,
+    question: str = "",
 ) -> dict[str, bytes]:
     if route not in ROUTES:
         raise ValueError("研究路线未经支持")
@@ -383,8 +389,13 @@ def run(
         "sources": sources,
         "offline": offline,
         "fetcher": fetch_source,
+        "question": question,
     }
     options = options or {}
+    if route == "literature":
+        from v3.literature import analyze
+
+        return analyze(state, options, progress, encoded)
     if route == "network":
         from v3.network import analyze
 

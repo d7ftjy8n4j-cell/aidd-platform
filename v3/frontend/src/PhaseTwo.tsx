@@ -1,6 +1,6 @@
 import React from 'react'
 export type Structure = {snapshot:string,hashes:Record<string,string>,pdb:string,chain:string,uniprot:string,cid:number,reference:string,center:number[],size:number[],seed:number}
-export type Settings = {ppi_min?:number,background?:string,structure_snapshot?:string,max_screen?:number,top_k?:number,ro5_only?:boolean,ranking?:string}
+export type Settings = {ppi_min?:number,background?:string,structure_snapshot?:string,max_screen?:number,top_k?:number,ro5_only?:boolean,ranking?:string,search_term?:string,page_size?:number}
 
 export function NetworkSettings({score,background,onScore,onBackground}:{score:number,background:string,onScore:(v:number)=>void,onBackground:(v:string)=>void}){
   return <fieldset><legend>网络与富集参数</legend>

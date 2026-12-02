@@ -50,6 +50,8 @@ class Options(BaseModel):
     top_k: int | None = Field(default=None, strict=True, ge=10, le=200)
     ro5_only: bool | None = Field(default=None, strict=True)
     ranking: Literal["score", "scaffold"] | None = None
+    search_term: str | None = Field(default=None, min_length=2, max_length=500)
+    page_size: int | None = Field(default=None, strict=True, ge=1, le=50)
     candidates_sha: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
@@ -242,6 +244,7 @@ def result(key: str, task: str):
             else None,
             "ranking": preview_table(z, "tables/ranking.csv"),
             "terms": preview_table(z, "tables/enrichment.csv", by_collection=True),
+            "literature": preview_table(z, "tables/citations.csv", limit=50),
             "screen": {
                 "flow": preview_table(z, "tables/screen_flow.csv"),
                 "shortlist": preview_table(z, "tables/screen_shortlist.csv", limit=50),

@@ -118,6 +118,16 @@ def submit(key: str, plan: dict, reviewer: str, options: dict | None = None) -> 
                 or options.get("background", "library") not in {"library", "drug"}
             ):
                 raise ValueError("PPI 阈值或富集背景无效")
+        elif plan["route"] == "literature":
+            allowed = {"search_term", "page_size"}
+            if set(options) - allowed:
+                raise ValueError("文献路线只接受 search_term、page_size")
+            if "page_size" in options and not 1 <= options["page_size"] <= 50:
+                raise ValueError("page_size 必须是 1-50 的整数")
+            if "search_term" in options:
+                term = options["search_term"].strip()
+                if not 2 <= len(term) <= 500:
+                    raise ValueError("search_term 长度须在 2-500 字符之间")
         elif plan["route"] == "screen":
             allowed = {"max_screen", "top_k", "ro5_only", "ranking", "candidates_sha"}
             if set(options) - allowed:

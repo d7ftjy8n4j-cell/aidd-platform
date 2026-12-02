@@ -18,6 +18,7 @@
 | `screen` | 真实候选库批量筛选 | 10203 条 → 排除 1606 条训练重叠 → 适用域 81.8% → Lipinski → 候选清单（骨架配额排序） |
 | `egfr_external` | 冻结模型独立测定核验 | 11 项测定；**阴性压力组特异度 0.0000，筛选用途未通过**（负结果保留） |
 | `redock` | DAPK1 5AUW × 槲皮素参考重对接 | Vina 1.2.5，9 姿势，最佳重原子 RMSD **0.7389 Å** |
+| `literature` | Europe PMC 题录检索与引用核验 | 逐条 PMID/DOI 对照本次响应；**只取题录与摘要，未获取全文** |
 
 - **AI 只能提案**：LLM（DeepSeek / 本地 llama.cpp）只注册 `propose_plan` 一个工具，
   参数受 Pydantic `extra="forbid"` 校验；跳过交集或忽略富集的计划在审核时返回 **409**。
@@ -71,7 +72,7 @@ data/raw/        ChEMBL 活性快照与候选库（SHA-256 固定）
 ## 测试
 
 ```bash
-python -m pytest v3/tests -q                       # 152 passed
+python -m pytest v3/tests -q                       # 187 passed
 python v3/tests/stress_probe.py http://127.0.0.1:8000   # 需运行中的服务
 ```
 

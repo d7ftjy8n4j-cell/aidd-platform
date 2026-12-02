@@ -18,7 +18,10 @@ import re
 SCHEMA = "ycg-handoff/1"
 STATUS = "awaiting_experimental_review"
 ROUTES = frozenset(
-    {"network", "target", "herb_disease", "egfr_rf", "egfr_external", "redock", "screen"}
+    {
+        "network", "target", "herb_disease", "egfr_rf", "egfr_external",
+        "redock", "screen", "literature",
+    }
 )
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 

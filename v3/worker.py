@@ -64,6 +64,7 @@ def one() -> bool:
             progress=progress,
             options=options,
             captures=captures,
+            question=record["question"],
         )
         progress("归档并核对离线复算")
         with store.db() as c:
