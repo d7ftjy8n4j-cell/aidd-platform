@@ -123,6 +123,12 @@ function App(){
       {result.screen&&<><h3>筛选流程</h3><DataTable title="筛选漏斗" rows={result.screen.flow} columns={[["stage","阶段"],["n","数量"]]}/>
       {result.summary.shortlist_diversity&&<p><small>候选清单多样性：唯一骨架 {String(result.summary.shortlist_diversity.unique_murcko_scaffold)} 个 · 单骨架最大占比 {String(result.summary.shortlist_diversity.max_single_scaffold_share)} · 排序 {String(result.summary.shortlist_diversity.ranking)}</small></p>}
       <DataTable title="候选清单（前 20）" rows={result.screen.shortlist.slice(0,20)} columns={[["rank","名次"],["smiles","结构"],["score","分数"],["in_domain","适用域"],["ro5_pass","Lipinski"],["alerts","结构警报"]]}/></>}
+      {(result.summary as Record<string,any>).model_explanations&&((result.summary as Record<string,any>).model_explanations.molecules||[]).length>0&&<><h3>模型归因（SHAP）</h3>
+        <p><small>{String((result.summary as Record<string,any>).model_explanations.method)}　背景 {String((result.summary as Record<string,any>).model_explanations.library?.background_n)} 个训练分子　加性残差 {String((result.summary as Record<string,any>).model_explanations.max_additivity_residual)}</small></p>
+        {((result.summary as Record<string,any>).model_explanations.molecules||[]).map((m:Record<string,any>)=><div key={m.id}><b>{m.id}</b>　分数 {Number(m.score).toFixed(3)}　基线 {Number(m.base_value).toFixed(3)}
+          <DataTable title={String(m.id)} rows={(m.top||[]) as Record<string,unknown>[]} columns={[["feature","特征"],["value","取值"],["shap","SHAP"]]}/>
+        </div>)}
+        <p><small>{String((result.summary as Record<string,any>).model_explanations.note)}</small></p></>}
       {result.handoff&&<><h3>待审核的实验问题</h3><p>{result.handoff.question}</p><ul>{result.handoff.review_items.map(s=><li key={s}>{s}</li>)}</ul></>}
       <details><summary>来源与 SHA-256（{Object.keys(result.sources).length}）</summary>{Object.entries(result.sources).map(([n,s])=><p key={n}><b>{n}</b><small>{s.url}</small><code>{s.sha256}</code></p>)}</details></section>}
     {result&&selected&&<Feedback key={project.id+'/'+selected} path={path+'/tasks/'+selected+'/feedback'} api={api}/>}
