@@ -345,3 +345,21 @@ def test_the_screening_archive_carries_the_card_pair(screened):
     assert summary["dataset_card_sha256"] == cards.digest(dataset)
     assert summary["model_card_sha256"] == cards.digest(model)
     assert hashlib.sha256(outs["cards/model-card.json"]).hexdigest() == cards.digest(model)
+
+
+def test_the_archive_carries_the_cheminformatics_readout(screened):
+    """Clusters, common core and the PCA projection must come from this run."""
+    outs, summary = screened["outs"], screened["summary"]
+    chem = summary["cheminformatics"]
+    assert chem["clusters"]["n_molecules"] >= 2
+    assert chem["clusters"]["n_clusters"] >= 1
+    assert chem["common_substructure"]["n_atoms"] >= 1
+    assert chem["pharmacophore"]["totals"]
+    assert "tables/shortlist_clusters.csv" in outs
+    space = chem["chemical_space"]
+    if space.get("available") is False:
+        assert "tables/screen_space.csv" not in outs
+    else:
+        assert "tables/screen_space.csv" in outs
+        assert sum(space["explained_variance_ratio"]) <= 1.000001
+        assert "PCA" in space["method"]

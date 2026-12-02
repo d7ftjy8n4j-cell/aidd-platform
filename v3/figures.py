@@ -173,6 +173,39 @@ def screen_scores(outputs):
     return _emit(fig, "screen-scores")
 
 
+def chemical_space(outputs):
+    """PCA projection of the deck with the shortlisted molecules marked.
+
+    The projection is PCA over Morgan bit vectors, not UMAP or t-SNE; the axis
+    labels carry the explained variance so a reader can see how much of the
+    picture the first two components actually account for.
+    """
+    df = _read(outputs, "tables/screen_space.csv")
+    if df is None or df.empty:
+        return {}
+    import json
+
+    summary = json.loads(outputs["summary.json"]) if "summary.json" in outputs else {}
+    space = (summary.get("cheminformatics") or {}).get("chemical_space") or {}
+    ratio = space.get("explained_variance_ratio") or [None, None]
+    fig, ax = _figure()
+    picked = df[df["highlight"].astype(str).str.lower().isin(("true", "1"))]
+    rest = df.drop(picked.index)
+    ax.scatter(rest["pc1"], rest["pc2"], s=8, color=PALETTE["muted"],
+               label=f"scored deck (n={len(rest)})", linewidth=0)
+    if len(picked):
+        ax.scatter(picked["pc1"], picked["pc2"], s=22, color=PALETTE["accent"],
+                   edgecolor=PALETTE["primary"], linewidth=0.4,
+                   label=f"shortlist (n={len(picked)})")
+    first = "PC1" if ratio[0] is None else f"PC1 ({ratio[0]:.1%})"
+    second = "PC2" if ratio[1] is None else f"PC2 ({ratio[1]:.1%})"
+    ax.set_xlabel(f"{first} of Morgan-bit PCA")
+    ax.set_ylabel(f"{second} of Morgan-bit PCA")
+    ax.set_title(f"Chemical space (PCA, n={len(df)})")
+    ax.legend(loc="best")
+    return _emit(fig, "screen-chemical-space")
+
+
 def druglikeness(outputs):
     """Lipinski property spread of the shortlisted candidates."""
     df = _read(outputs, "tables/screen_shortlist.csv")
@@ -198,7 +231,7 @@ def druglikeness(outputs):
 
 RENDERERS = {
     "network": (enrichment_bubble, core_targets),
-    "screen": (screen_scores, druglikeness),
+    "screen": (screen_scores, druglikeness, chemical_space),
 }
 
 

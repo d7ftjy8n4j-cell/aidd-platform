@@ -1,5 +1,44 @@
 # V3.0 P0 首轮
 
+## 化学信息学读数 · 第二十一轮（2026-12-02）
+
+§09 要求药效团、Butina 聚类、最大公共子结构，§18 要求化学空间图。此前四个关键词在 `v3/`
+里一个都没有，筛选结果只能说「前 20 个分子」——而 20 个分子常常只是 2 个骨架的类似物。
+
+**`v3/cheminformatics.py`（新）**
+
+- `butina_clusters()`：Morgan r=2 / 2048 bit，Butina 距离阈值 0.4；返回簇号、簇大小、
+  单例数、最大簇占比，无法解析的输入逐条列出；
+- `mcs()`：rdFMCS（元素 + 键序比较、仅完整环、带超时），返回 SMARTS、原子/键数、
+  覆盖度与截断说明；
+- `pharmacophore_profile()`：RDKit BaseFeatures 家族计数（Donor/Acceptor/Aromatic/…）；
+- `chemical_space()`：Morgan 位矩阵的 PCA 二维投影 + 解释方差。
+  **明确写成 PCA，不是 UMAP / t-SNE**——装配 UMAP 需要新依赖，把 PCA 图叫「化学空间嵌入」
+  属于夸大。
+
+**接线**：`screen` 路线把四项写入 `summary.cheminformatics`，明细入
+`tables/shortlist_clusters.csv` 与 `tables/screen_space.csv`，并由 `figures.chemical_space`
+渲染 `screen-chemical-space` 四格式。少于 3 个分子时投影直接标记不可用，不画两个点冒充平面。
+
+**一处上游 API 变化**：本机 RDKit 2026.09 的 `Butina.ClusterData` 只接受压缩下三角距离
+（n(n-1)/2），不接受方阵；按此构造后才跑通。
+
+**实跑证据（HTTP + 真实 Worker，800 候选 / top 20 / 骨架配额排序）**
+
+```
+complete 复算通过   归档 32 成员（含 4 个化学空间图文件）
+clusters:  20 个候选 → 9 簇，最大簇 6（30%），单例 4
+MCS:       6 原子 / 6 键，SMARTS [#6]1:&@[#7]:&@[#6]:&@[#7]:&@[#6]:&@[#6]:&@1，coverage 1.0
+pharmacophore: Acceptor 111 / Aromatic 67 / Donor …（20 个分子合计）
+space:     PCA 解释方差 10.6% / 6.3%，注明「不是 UMAP / t-SNE」
+```
+
+**测试**：新增 `test_cheminformatics.py` 18 项 + `test_screen.py` 读数断言 1 项；
+全量 **527 passed / 3 skipped**（84.96 s）。
+
+**文档**：GAPS 两行由「未开始」改为已具备并保留 UMAP 缺口、FEATURE_MATRIX 新增行、
+STATE 新增小节、ACCEPTANCE 测试数同步。
+
 ## 批量对接路线 · 第二十轮（2026-12-02）
 
 §14 要求「批量虚拟筛选」，`docking.batch_screen()` 早就有并发、批量上限和失败隔离，

@@ -32,7 +32,8 @@
 | PAINS / Brenk 结构警报 | **已具备（本轮）** | `v3/alerts.py`：RDKit 内置 PAINS 480 条 + BRENK 105 条；`screen` 路线为每个候选加 `alerts`/`alert_count` 列，summary 记 `structural_alerts`，报告写出命中数与「不是结论」的口径；实跑 800 候选：命中 739、干净 61、无法解析 0 |
 | SHAP 模型解释 | **未开始** | v3/ 内无 `import shap`；此前 grep 命中的 "shap" 是 "shape" 误匹配 |
 | 模型不确定性、适用域之外的报告 | 部分 | 适用域已有（`screen` 路线 `in_domain`）；不确定性区间未实现 |
-| 药效团、UMAP、Butina 聚类、最大公共子结构 | **未开始** | 四个关键词在 v3/ 内均无 |
+| 药效团、Butina 聚类、最大公共子结构 | **已具备（本轮）** | `v3/cheminformatics.py`：Butina 聚类（Morgan r=2/2048，距离阈值 0.4）、rdFMCS 公共子结构（元素+键序、仅完整环、带超时）、RDKit BaseFeatures 药效团家族计数；`screen` 路线实跑 20 个候选 → 9 个簇（最大簇 6、占 30%）、MCS 6 原子覆盖 20/20、特征计数入 `summary.cheminformatics`，明细入 `tables/shortlist_clusters.csv` |
+| UMAP | **未开始** | 无 umap-learn 依赖；化学空间投影用 PCA，并在表与摘要里写明「不是 UMAP / t-SNE」 |
 | LSTM 分子生成 | **未开始** | `grep -ri LSTM v3/*.py` 为空 |
 | KNIME 兼容导出 | **未开始** | 无对应文件 |
 | 数据卡 / 模型卡 | **已具备（本轮）** | `v3/cards.py`：`egfr_rf` 与 `screen` 每次训练写 `cards/dataset-card.json`、`cards/model-card.json`、`cards/model-card.md`，摘要记两者 SHA-256。卡片固化靶点白名单（只允许 `CHEMBL203`/P00533，未登记靶点拒发卡）、终点定义、12 个描述符顺序、清洗阶段、骨架划分、训练范围、未校准状态与「明确不适用」清单；`external_validation` 缺省写 `not_run_in_this_archive`。实测 `screen` 归档 26 成员含 3 张卡、复算通过；24 项卡片用例 + 1 项路线链路断言 |
@@ -108,7 +109,8 @@
 | SVG/PDF/PNG/TIFF/CSV/JSON/ZIP | **已具备** | `figures.py`、`archive.py` |
 | Word、Excel 导出 | **已具备（本轮）** | `v3/exports.py`：每个归档附 `report.docx`（摘要表 + 报告正文 + 结果表）与 `tables.xlsx`（每表一页；无表时回落为摘要页）；同输入字节稳定；缺库时写 `export-unavailable.txt` 说明缺哪个库与安装命令，而不是静默缺失 |
 | Venn | **未开始（有明确原因）** | 归档里只有交集表 `tables/intersection.csv`，没有交集两侧的集合级表；画 Venn 会成为估计。需先新增 `tables/target_sets.csv`（成分侧/疾病侧各自靶点）再画 |
-| GSEA、SHAP、化学空间、相互作用图 | **未开始** | 无 |
+| 化学空间 | **已具备（本轮）** | `figures.chemical_space` 由 `tables/screen_space.csv` 渲染 `screen-chemical-space` 四格式；轴标注 PC1/PC2 解释方差（实测 10.6% / 6.3%），并写明是 PCA 投影 |
+| GSEA 图、SHAP、相互作用图 | **未开始** | GSEA 只有 `tables/gsea.csv`；SHAP 无依赖；PLIP 未安装 |
 | RMSD / RMSF / Rg 曲线 | **已具备（本轮）** | `md.py` 逐帧采样 → `tables/frames.csv`；逐残基涨落 → `tables/rmsf.csv`（实测 crambin 46 个 Cα）；`figures_md.py` 出 `md-trajectory` 与 `md-rmsf` 各 4 种格式。面积上界**故意不画时间曲线**（只取决于组成，画出来是直线） |
 | 自由能图 | **未开始** | 仍无充分采样的自由能计算 |
 | 湿实验统计图 | **未开始** | 无 |

@@ -433,6 +433,17 @@ def analyze(state, csv, options, progress, encoded, captures=None):
     shortlist = shortlist.reset_index(drop=True)
     shortlist.insert(0, "rank", range(1, len(shortlist) + 1))
 
+    # Are the hits actually different molecules? A "top 20" from twelve 2-D
+    # descriptors is often a few scaffolds; clustering, the common core and the
+    # pharmacophore profile answer that with structure rather than opinion.
+    from v3 import cheminformatics as chem
+
+    progress("对候选清单做骨架聚类、公共子结构与药效团特征统计")
+    shortlist_smiles = shortlist.smiles.tolist()
+    clusters = chem.butina_clusters(shortlist_smiles) if len(shortlist_smiles) >= 2 else None
+    common = chem.mcs(shortlist_smiles) if len(shortlist_smiles) >= 2 else None
+    features = chem.pharmacophore_profile(shortlist_smiles)
+
     # Retrospective check — labelled as such everywhere it appears. When the
     # library carries no measurements we skip it outright: treating NaN as
     # "inactive" would fabricate a baseline of zero.
@@ -497,6 +508,29 @@ def analyze(state, csv, options, progress, encoded, captures=None):
         # and the count of structures that could not be parsed is kept apart
         # from the count of clean ones.
         "structural_alerts": structural_alerts.summarise(alert_scans),
+        "cheminformatics": {
+            "clusters": None if clusters is None else {
+                key: clusters[key]
+                for key in (
+                    "method", "cutoff", "n_molecules", "n_clusters", "n_singletons",
+                    "largest_cluster", "largest_cluster_share", "rejected",
+                )
+            },
+            "common_substructure": None if common is None else {
+                key: common[key]
+                for key in (
+                    "method", "smarts", "n_atoms", "n_bonds", "n_input", "coverage",
+                    "truncated_to", "rejected", "note",
+                )
+            },
+            "pharmacophore": {
+                "method": features["method"],
+                "n_molecules": features["n_molecules"],
+                "totals": features["totals"],
+                "rejected": features["rejected"],
+                "note": features["note"],
+            },
+        },
     }
 
     summary["candidate_set_note"] = (
@@ -558,6 +592,24 @@ def analyze(state, csv, options, progress, encoded, captures=None):
             {"stage": "进入候选清单", "n": int(len(shortlist))},
         ]),
     }
+    if clusters is not None:
+        table["shortlist_clusters"] = pd.DataFrame(clusters["assignments"])
+    if len(scored) >= 3:
+        space = chem.chemical_space(scored.smiles.tolist(), highlight=set(shortlist_smiles))
+        table["screen_space"] = pd.DataFrame(space["points"])
+        summary["cheminformatics"]["chemical_space"] = {
+            key: space[key]
+            for key in (
+                "method", "note", "n_molecules", "explained_variance_ratio",
+                "truncated_to", "rejected",
+            )
+        }
+    else:
+        # Three molecules cannot define a plane; saying so beats drawing two points.
+        summary["cheminformatics"]["chemical_space"] = {
+            "available": False,
+            "reason": f"实际打分分子只有 {len(scored)} 个，不足以做二维投影",
+        }
     for name, frame_ in table.items():
         outputs[f"tables/{name}.csv"] = frame_.to_csv(index=False, lineterminator="\n").encode()
     # The screening route trains its own model, so it publishes the same card pair

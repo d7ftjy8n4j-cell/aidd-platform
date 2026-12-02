@@ -70,7 +70,7 @@ docker compose up --build              # api + worker，共享 studio-data 卷
 
 ```bash
 # V3（需要 conda ycg-v3 与 v3.bootstrap）
-python -m pytest v3/tests -q                       # 508 passed, 3 skipped
+python -m pytest v3/tests -q                       # 527 passed, 3 skipped
 
 # Pharm-Lab（独立仓库，需 matplotlib-venn / pyvis）
 cd ../pharm-lab && python -m unittest discover -s tests   # 13 tests, skipped=2
@@ -108,6 +108,13 @@ OpenAI chat-completions 协议）。选择顺序：`YCG_LLM_PROVIDER` → 有密
 
 AI 仍只有提案权：注册表里没有 `execute` 权限，`describe_routes` 是唯一的只读工具，
 `propose_plan` 的结果必须经人工审核才能排队。
+
+### 化学信息学读数
+`v3/cheminformatics.py` 提供四项：Butina 聚类（距离阈值 0.4）、rdFMCS 公共子结构（带超时与覆盖度）、
+RDKit BaseFeatures 药效团家族计数、Morgan 位矩阵的 PCA 二维投影。`screen` 路线把它们写进
+`summary.cheminformatics` 与 `tables/{shortlist_clusters,screen_space}.csv`，并渲染
+`screen-chemical-space`（四格式）。投影**是 PCA 不是 UMAP**，轴标注解释方差（实测 10.6% / 6.3%），
+表与摘要都写明这一点；簇数用来把「20 个分子」改述成「9 个簇、最大簇占 30%」。
 
 ### 数据卡与模型卡
 `egfr_rf` 与 `screen` 每次训练都写 `cards/dataset-card.json`、`cards/model-card.json`、
