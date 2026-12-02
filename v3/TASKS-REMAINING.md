@@ -21,7 +21,7 @@
 | R-05 | P0 | 论文级图表第二批：ROC / PR / 混淆矩阵 / 校准曲线 | 6–8 h | R-04 | **已验收** |
 | R-06 | P1 | RAG 最小闭环：Europe PMC 检索 → PMID 校验 → 分段 → 引用标注 | 2–3 d | — | **已验收** |
 | R-07 | P1 | RAG 第二阶段：向量索引 + 重排序 + 撤稿/更正提示 | 2–3 d | R-06 | 待办 |
-| R-08 | P1 | 多假设输出（H1..Hn + 支持/反对证据表 + 冲突检测） | 1–2 d | R-04 | 待办 |
+| R-08 | P1 | 多假设输出（H1..Hn + 支持/反对证据表 + 冲突检测） | 1–2 d | R-04 | **已验收** |
 | R-09 | P1 | 湿实验数据扩展：qPCR / WB / ELISA / 细胞活性 + 4PL 剂量响应 + 效应量/CI | 2 d | — | 待办 |
 | R-10 | P1 | 湿实验设计要素：样本量依据、对照、试剂、伦理条目 | 1 d | R-09 | 待办 |
 | R-11 | P2 | Omics-Lab 最小闭环：上传矩阵 → QC → PCA → 差异 → 火山/热图 → 与靶点交叉 | 3–5 d | — | 待办 |
@@ -103,11 +103,12 @@
 ### R-08 · 多假设输出
 
 - **目标**：第 3 步从「一条命题」升级为「多假设 + 支持/反对证据」。
-- **涉及文件**：`v3/planner.py`（tool schema 扩展 `hypotheses[]`）、`v3/handoff.py`、各路线 `propositions` 生成。
-- **验收标准**：计划至少允许 2 个竞争假设；每个假设有 `supporting` / `contradicting` 证据引用；无证据时显式标 `insufficient_evidence`；approve 门禁拒绝只列单假设且未说明理由的计划。
-- **测试命令**：`python -m pytest v3/tests/test_planner.py v3/tests/test_handoff.py -q`。
-- **已知限制**：LLM 产出的假设仍需人工审核；多假设会拉长计划 token。
-- **后续依赖**：R-15。
+- **涉及文件**：`v3/planner.py`（`Hypothesis` 模型、`Plan.hypotheses` / `Plan.discrimination`、`route_issue` 门禁）、`v3/tests/test_hypotheses.py`、前端 `main.tsx`（显示竞争假设与区分说明）。
+- **实施方式**：每个假设含 `statement` + `supporting` / `contradicting`（**证据文件名**，不是结论）+ `status`（supported / contradicted / insufficient_evidence）；`discrimination` 说明所选路线如何区分这些假设。门禁规则：**只列一条假设且未写区分方式 → 拒绝**；多条假设但未写区分方式 → 拒绝；假设既无支持也无反对证据 → 拒绝（除非显式标 `insufficient_evidence`）。
+- **验收标准**：见上；门禁不得削弱原有「甘草+糖尿病」冲突检查（测试断言）。
+- **测试命令**：`python -m pytest v3/tests/test_hypotheses.py -q`（14 项）、`python -m pytest v3/tests -q`（201 passed）。
+- **已知限制**：假设的**证据文件**由计划提出，实际支持/反对证据要等路线跑完才有；因此计划阶段只能声明「打算用什么证据区分」，不能声称已证实。LLM 产出的假设仍需人工审核。
+- **后续依赖**：R-15。**状态：已验收**。
 
 ### R-09 · 湿实验数据扩展
 

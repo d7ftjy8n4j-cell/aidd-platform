@@ -8,7 +8,8 @@ import {NetworkSettings,StructureReview,ScreenSettings,DataTable,type Structure,
 import type {DockingData,GraphData} from './ScienceViews'
 const GraphView=lazy(()=>import('./ScienceViews').then(m=>({default:m.GraphView})))
 const DockingView=lazy(()=>import('./ScienceViews').then(m=>({default:m.DockingView})))
-type Plan = {route:string, rationale:string}
+type Hypothesis = {statement:string, supporting:string[], contradicting:string[], status:string}
+type Plan = {route:string, rationale:string, hypotheses?:Hypothesis[], discrimination?:string}
 type Task = {id:string,status:string,message:string,review:{reviewer:string}}
 type Item = {id:string,question:string,created:string}
 type Project = Item & {proposal:{plan:Plan,model:string|null,review_issue?:string},tasks:Task[]}
@@ -26,7 +27,7 @@ async function api<T>(path:string, data?:unknown):Promise<T>{
 function App(){
   const [items,itemsSet]=useState<Item[]>([]),[project,setProject]=useState<Project|null>(null)
   const [question,setQuestion]=useState(''),[manual,setManual]=useState(false)
-  const [plan,setPlan]=useState<Plan>({route:'herb_disease',rationale:''}),[reviewer,setReviewer]=useState('')
+  const [plan,setPlan]=useState<Plan>({route:'herb_disease',rationale:'',hypotheses:[],discrimination:''}),[reviewer,setReviewer]=useState('')
   const [routes,setRoutes]=useState<Record<string,string[]>>({}),[busy,setBusy]=useState(false),[error,setError]=useState('')
   const [result,setResult]=useState<Result|null>(null),[selected,setSelected]=useState<string|null>(null)
   const [score,setScore]=useState(700),[background,setBackground]=useState('library')
@@ -37,7 +38,7 @@ function App(){
   const [dark,setDark]=useState(false)
   async function guarded(action:()=>Promise<void>){setBusy(true);setError('');try{await action()}catch(e){setError(String((e as Error).message))}finally{setBusy(false)}}
   function open(p:Project){resetSettings();setProject(p);setPlan(p.proposal.plan);setResult(null);setSelected(null);setReviewer('')}
-  function fresh(){resetSettings();setProject(null);setResult(null);setQuestion('');setPlan({route:'herb_disease',rationale:''});setError('')}
+  function fresh(){resetSettings();setProject(null);setResult(null);setQuestion('');setPlan({route:'herb_disease',rationale:'',hypotheses:[],discrimination:''});setError('')}
   useEffect(()=>{void guarded(async()=>{const [p,r]=await Promise.all([api<Item[]>('/projects'),api<Record<string,string[]>>('/routes')]);itemsSet(p);setRoutes(r)})},[])
   const id=project?.id, active=project?.tasks.some(t=>['queued','running'].includes(t.status))
   useEffect(()=>{if(!id||!active)return
@@ -62,6 +63,8 @@ function App(){
       {project.proposal.review_issue&&<p className="error">初始计划审核提示　{project.proposal.review_issue}</p>}
       <label>审核研究路线{routeSelect}</label><ol>{(routes[plan.route]||[]).map(s=><li key={s}>{s}</li>)}</ol>
       <label>路线理由与审核意见<textarea rows={2} value={plan.rationale} maxLength={600} onChange={e=>setPlan({...plan,rationale:e.target.value})}/></label>
+      {plan.hypotheses&&plan.hypotheses.length>0&&<><h3>竞争假设</h3><ol>{plan.hypotheses.map((h,i)=><li key={i}><b>{h.statement}</b><small>状态 {h.status}　支持 {h.supporting.join("、")||"无"}　反对 {h.contradicting.join("、")||"无"}</small></li>)}</ol></>}
+      <label>本路线如何区分这些假设<textarea rows={2} value={plan.discrimination||''} maxLength={600} onChange={e=>setPlan({...plan,discrimination:e.target.value})}/></label>
       {plan.route==='network'&&<NetworkSettings score={score} background={background} onScore={setScore} onBackground={setBackground}/>}
       {plan.route==='redock'&&<StructureReview info={structure} confirmed={confirmed} onConfirm={setConfirmed} busy={busy} load={()=>guarded(async()=>{setConfirmed(false);setStructure(null);setStructure(await api<Structure>(path+'/structures',{}))})}/>}
       {plan.route==='literature'&&<fieldset><legend>文献检索参数</legend>
