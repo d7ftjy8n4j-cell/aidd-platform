@@ -1,0 +1,209 @@
+# V3.0 剩余任务清单（对照 P0 总控指令）
+
+> 生成于 2026-12-02。来源：P0 总控指令 24 节 + 第 04 节 19 步科研主线 + 第 20 节 25 条门禁
+> 与当前代码/文档的逐条比对（见 TASKS-REMAINING 的 gap 分析轮）。
+>
+> 优先级沿用指令第 21 节：P0 = 科学真实性/核心流程/架构/基础可用性；P1 = 专业功能与科研质量；
+> P2 = 高级自动化与多用户；P3 = 插件/桌面/长期研究。**P0 未清不得开 P2/P3。**
+>
+> 状态标记：`待办` / `进行中` / `待验证` / `已验收` / `阻塞`。
+> 工作量是单 Agent 串行、含调试的粗估，不是承诺。
+> 编号 `R-xx` 与 ROADMAP 的 P1/P2/P3 条目独立，避免冲突。
+
+## 一、总表
+
+| ID | 优先级 | 目标 | 粗估 | 依赖 | 状态 |
+|---|---|---|---|---|---|
+| R-01 | P0 | `screen` 路线接入前端（当前 API 可达、UI 不可选） | 0.5 h | — | 待办 |
+| R-02 | P0 | 文档事实修正（架构/功能矩阵/验收台账/测试数） | 0.5 h | — | 待办 |
+| R-03 | P0 | 分支 `v3/p0-container-llm-screen` 的去向（push / 合 master / 保留本地） | 0.2 h | 人工决策 | 待办 |
+| R-04 | P0 | 证据等级字段 `evidence_level`（文献/数据库/组学/ML/结构/生化/细胞/动物/临床） | 4–6 h | — | 待办 |
+| R-05 | P0 | 论文级图表第二批：ROC / PR / 混淆矩阵 / 校准曲线 | 6–8 h | R-04 | 待办 |
+| R-06 | P1 | RAG 最小闭环：Europe PMC 检索 → PMID 校验 → 分段 → 引用标注 | 2–3 d | — | 待办 |
+| R-07 | P1 | RAG 第二阶段：向量索引 + 重排序 + 撤稿/更正提示 | 2–3 d | R-06 | 待办 |
+| R-08 | P1 | 多假设输出（H1..Hn + 支持/反对证据表 + 冲突检测） | 1–2 d | R-04 | 待办 |
+| R-09 | P1 | 湿实验数据扩展：qPCR / WB / ELISA / 细胞活性 + 4PL 剂量响应 + 效应量/CI | 2 d | — | 待办 |
+| R-10 | P1 | 湿实验设计要素：样本量依据、对照、试剂、伦理条目 | 1 d | R-09 | 待办 |
+| R-11 | P2 | Omics-Lab 最小闭环：上传矩阵 → QC → PCA → 差异 → 火山/热图 → 与靶点交叉 | 3–5 d | — | 待办 |
+| R-12 | P2 | 结构模拟扩展：Smina 接入 + 批量虚拟筛选 + PLIP 相互作用 | 2 d | — | 待办 |
+| R-13 | P2 | MD / MM-GBSA 最小可复现跑通（单例，标局限） | 3–5 d | — | 待办 |
+| R-14 | P2 | 前端拆中心：文献 / 证据 / 系统管理 + Plotly 或 ECharts | 3–4 d | R-06, R-11 | 待办 |
+| R-15 | P3 | 多智能体最小集：Literature / Hypothesis / Reviewer 三角色 | 3 d | R-06, R-08 | 待办 |
+| R-16 | P3 | PostgreSQL + Celery/Redis 迁移（或显式决策不做并归档理由） | 2–3 d | — | 待办 |
+| R-17 | P3 | 自定义工作流编排（React Flow + 后端 plan schema 扩展） | 2–3 d | R-11, R-12 | 待办 |
+| R-18 | P3 | 竞赛材料（技术报告 / 申报书事实修订 / PPT）——指令第 24 节要求最后做 | 3–5 d | R-01..R-17 中已完成项 | 待办 |
+
+## 二、任务卡
+
+### R-01 · `screen` 路线接入前端
+
+- **目标**：研究者可在 UI 新建筛选项目，而不是只能走 API。
+- **涉及文件**：`v3/frontend/src/main.tsx`（`names` 映射、`examples` 示例按钮、路线下拉）。
+- **实施方式**：`names` 增加 `screen:'EGFR · 候选分子筛选'`；示例按钮补第 6 条；确认 `/api/routes` 已返回 `screen`（`science.ROUTES` 已有，`api.py` 的 routes 端点直接透传）。
+- **验收标准**：`npm run build` 通过；手动在 UI 选择筛选用途、提交、状态到 `complete`；`/api/routes` 响应含 `screen`。
+- **测试命令**：`cd v3/frontend && npm run build`；`python -m pytest v3/tests -q`。
+- **已知限制**：前端无 `screen` 专属结果视图，筛选表沿用通用 CSV 预览——够用但不惊艳；R-14 再改。
+- **后续依赖**：无。
+
+### R-02 · 文档事实修正
+
+- **目标**：文档不再写与代码不符的数字。
+- **涉及文件**：`v3/ARCHITECTURE.md`（§3「六条路线」→ 七条；§8 删掉已实现的图表导出）、`v3/FEATURE_MATRIX.md:30`（screen 行补配额排序与 `score_cost`）、`v3/ACCEPTANCE.md:14`（111 → 124）、`v3/STATE.md`（已更新，复核一遍）。
+- **验收标准**：`grep -n "六条" v3/ARCHITECTURE.md` 为空；FEATURE_MATRIX 的 screen 行提到 `ranking=scaffold`；ACCEPTANCE 测试数与实跑一致。
+- **测试命令**：`python -m pytest v3/tests -q`（数字来源）。
+- **已知限制**：只改事实，不改叙事。
+- **后续依赖**：R-05/R-06 完成后需再回填一次。
+
+### R-03 · 分支去向（需要你拍板）
+
+- **目标**：`v3/p0-container-llm-screen`（32 文件 +3908/−160，HEAD `7f60923`）有明确归宿。
+- **三个选项**：① `git push -u origin v3/p0-container-llm-screen`；② 合回 `master` 并推送；③ 留在本地不推。
+- **验收标准**：选项确定并执行，`git status` 干净。
+- **已知限制**：推送是可见的远程操作，需你确认。
+- **后续依赖**：影响 R-04 之后的提交落点。
+
+### R-04 · 证据等级字段
+
+- **目标**：每个结论能标出证据来源等级，禁止「不同等级简单相加」。
+- **涉及文件**：`v3/handoff.py`（`build()` 增加 `evidence_levels`，`validate()` 强制每条 proposition 归属等级）、`v3/{network,science,egfr_validation,redocking,screen}.py`（各自声明等级）、`v3/frontend/src/*.tsx`（展示）。
+- **实施方式**：枚举 `literature | database | omics | ml_prediction | structure | biochem | cell | animal | clinical`；每条 proposition 至少 1 个等级 + `supported_by` 文件；`validate` 拒绝空等级与非法值；报告与 `summary.json` 同步输出。
+- **验收标准**：7/7 路线产出 `evidence_levels`；非法等级被 `ho.validate` 拒绝（新增测试）；旧包复算不受影响（新增字段不参与 `evidence_id`）。
+- **测试命令**：`python -m pytest v3/tests/test_handoff.py v3/tests/test_screen.py -q`。
+- **已知限制**：等级是声明而非自动推断，仍需研究者审核。
+- **后续依赖**：R-05、R-08、R-15 依赖此字段。
+
+### R-05 · 图表第二批（ROC / PR / 混淆矩阵 / 校准曲线）
+
+- **目标**：把「模型到底能不能用」画出来，含负结果。
+- **涉及文件**：`v3/figures.py`（新增 4 个函数）、`v3/egfr_validation.py`（暴露分数与标签）、`v3/model.py`（留出预测）。
+- **实施方式**：用 `egfr_external` 的 11 项测定 + `egfr_rf` 留出集；固定 DPI/尺寸/调色板；去时间戳；按现有约定写 `captures/`（参与完整性校验，不参与复算重渲染）。
+- **验收标准**：4 类图 × SVG/PDF/TIFF/PNG 共 16 个文件；ROC-AUC 与 `summary.json` 数值一致；特异度 0 的校准图与文档一致（不得美化）。
+- **测试命令**：`python -m pytest v3/tests/test_screen.py -q -k figures`。
+- **已知限制**：样本量小（11 项测定），置信带很宽；图上须标 n。
+- **后续依赖**：R-04。
+
+### R-06 · RAG 最小闭环
+
+- **目标**：第 2 步「文献检索与研究空白分析」不再断。
+- **涉及文件**：新建 `v3/rag.py`；`v3/planner.py`（新增 `search_literature` 工具）；`v3/science.py`（新路线 `literature` 或作为计划的前置步骤）；`v3/store.py`（缓存表）。
+- **实施方式**：Europe PMC REST（免 key，`https://www.ebi.ac.uk/europepmc/webservices/rest/search`）→ 保存原始响应 → 按段落切分 → 关键词检索（第一版不做向量）→ 每条引用带 PMID/DOI 与「已发表事实 / 作者推测 / AI 推断」标签 → 未取全文则显式声明。
+- **验收标准**：给定问题返回 ≥10 条带 PMID 的结果；PMID 格式校验；引用不存在于返回集时拒绝生成；原始响应与 SHA-256 入包；report 不出现「已读全文」而实际未取全文。
+- **测试命令**：`python -m pytest v3/tests/test_rag.py -q`（含离线 fixture）。
+- **已知限制**：Europe PMC 限速；第一版无向量检索、无全文 PDF 解析；中文文献覆盖弱。
+- **后续依赖**：R-07、R-14、R-15。
+
+### R-07 · RAG 第二阶段
+
+- **目标**：语义检索与重排序，撤稿/更正提示。
+- **涉及文件**：`v3/rag.py`、`v3/requirements.txt`（embedding 依赖，需评估体积）、`v3/store.py`。
+- **验收标准**：同一 query 的 top-10 与关键词版有可解释差异；撤稿记录能命中并显式提示；索引可离线重建。
+- **已知限制**：本地 embedding 模型体积与 CPU 耗时；pgvector 未上（R-16 之前用 numpy 落盘）。
+- **后续依赖**：R-16（若上 PG）。
+
+### R-08 · 多假设输出
+
+- **目标**：第 3 步从「一条命题」升级为「多假设 + 支持/反对证据」。
+- **涉及文件**：`v3/planner.py`（tool schema 扩展 `hypotheses[]`）、`v3/handoff.py`、各路线 `propositions` 生成。
+- **验收标准**：计划至少允许 2 个竞争假设；每个假设有 `supporting` / `contradicting` 证据引用；无证据时显式标 `insufficient_evidence`；approve 门禁拒绝只列单假设且未说明理由的计划。
+- **测试命令**：`python -m pytest v3/tests/test_planner.py v3/tests/test_handoff.py -q`。
+- **已知限制**：LLM 产出的假设仍需人工审核；多假设会拉长计划 token。
+- **后续依赖**：R-15。
+
+### R-09 · 湿实验数据扩展
+
+- **目标**：第 17 步从「配对 t 检验」扩到常见实验类型。
+- **涉及文件**：`v3/feedback.py`（`measure()` 支持多组、剂量序列）、`v3/tests/test_feedback.py`。
+- **实施方式**：统一长表 schema（`sample / condition / dose / value / unit / replicate / batch`）；剂量响应用 4PL（scipy）；效应量 Cohen's d / Hedges' g + bootstrap CI；多重检验 BH；异常值只标记不删除。
+- **验收标准**：qPCR / WB 定量 / ELISA / 细胞活力四类 fixture 可导入；4PL 参数与已知合成数据一致（±1%）；CI 与 statsmodels 对照；删除/篡改记录被拒。
+- **已知限制**：没有真实实验数据时只能用公开数据做方法核验——这一点必须写在报告里。
+- **后续依赖**：R-10。
+
+### R-10 · 湿实验设计要素
+
+- **目标**：交接方案可被实验室直接执行。
+- **涉及文件**：`v3/handoff.py`（`assays[]` 增加字段）、`v3/screen.py` 等路线的 assay 模板。
+- **验收标准**：每个 assay 含样本量依据、阴阳对照、主要/次要指标、统计计划、试剂与设备、安全/伦理条目；缺项被 `validate` 拒绝；不含剂量/样本量具体数值由平台臆造（可由研究者填写）。
+- **已知限制**：平台不具备实验设备，仍不签署方案。
+- **后续依赖**：无。
+
+### R-11 · Omics-Lab 最小闭环
+
+- **目标**：第 7 步不再断。
+- **涉及文件**：新建 `v3/omics.py`；`v3/science.py`（新路线 `omics`）；`v3/frontend`（上传与结果页）。
+- **实施方式**：CSV/TSV 表达矩阵 → 样本分组 → QC（缺失率/分布/离群）→ log2 + 标准化 → PCA → 差异（按数据类型选 t / Wilcoxon / limma 等价，计数矩阵拒绝直接套 t）→ 火山图/热图 → 与网络药理学靶点交集。
+- **验收标准**：合成矩阵跑通且结果与手工计算一致；计数矩阵被拒绝或强制走正确方法；批次/协变量字段被记录；火山图/热图各 4 格式入 captures。
+- **测试命令**：`python -m pytest v3/tests/test_omics.py -q`。
+- **已知限制**：不做 GSEA 富集（放 R-11b）；不下载 GEO（用户上传为主）。
+- **后续依赖**：R-14、R-17。
+
+### R-12 · 结构模拟扩展
+
+- **目标**：第 12 步补批量与相互作用。
+- **涉及文件**：`v3/redocking.py`（Smina 后端）、新建 `v3/docking_batch.py`、`v3/requirements.txt`（PLIP 可选依赖）。
+- **验收标准**：Smina 与 Vina 对同一参考物给出可比分数且记录引擎版本；批量 ≥10 分子有并发上限与失败隔离；PLIP 输出相互作用表；无 PLIP 时显式降级而非静默。
+- **已知限制**：Smina 需本地二进制；PLIP 在 Windows 安装困难，容器内跑。
+- **后续依赖**：R-17。
+
+### R-13 · MD / MM-GBSA 最小跑通
+
+- **目标**：第 13 步从「未接」到「单例可复现」。
+- **涉及文件**：新建 `v3/md.py`；`v3/Dockerfile`（OpenMM 依赖）。
+- **验收标准**：单受体-配体复合物 1 ns 以内跑通；输出 RMSD/RMSF/Rg/SASA 曲线与轨迹哈希；明确标注「短时模拟不证明稳定性」；CPU 版可跑（GPU 可选）。
+- **已知限制**：耗时长、镜像体积大；MM-GBSA 只做单点估算。
+- **后续依赖**：无。
+
+### R-14 · 前端拆中心
+
+- **目标**：从 5 个组件扩到「工作台 / 文献 / 证据 / 系统」四个入口。
+- **涉及文件**：`v3/frontend/src/`（新增路由与组件）、`v3/frontend/package.json`（Plotly 或 ECharts）。
+- **验收标准**：四入口可切换；证据中心可按等级筛选；文献中心显示 RAG 结果与 PMID 链接；构建产物由 API 同源托管。
+- **已知限制**：不追求 12 中心全铺，先保证每页有真实数据。
+- **后续依赖**：R-06、R-11。
+
+### R-15 · 多智能体最小集
+
+- **目标**：第六阶段从「路线选择器」升级为「三角色协作」。
+- **涉及文件**：`v3/planner.py`（角色 prompt + 多工具）、`v3/science.py`（工具注册表）、`v3/store.py`（角色调用记录）。
+- **验收标准**：Literature → Hypothesis → Reviewer 三角色各有独立工具与输出；Reviewer 能拒绝缺证据的假设；每次工具调用可追溯；成本上限可配。
+- **已知限制**：三角色不覆盖 Omics/DrugDiscovery/Structure/WetLab；幻觉风险上升，需 R-08 的证据绑定。
+- **后续依赖**：R-17。
+
+### R-16 · PostgreSQL + 任务队列
+
+- **目标**：第 07 节推荐架构落地，或显式记录「不做」的理由。
+- **涉及文件**：`v3/store.py`（SQLAlchemy + Alembic）、`v3/worker.py`（Celery/Redis 或保留单 Worker 并说明）。
+- **验收标准**：二选一——① 迁移完成且现有测试全绿、并发压测不退化；② 写入 `DECISIONS.md`：当前单研究者定位下不迁移，列出触发条件。
+- **已知限制**：迁移会改动 `store.py` 全部 SQL；单 Worker 已有文件锁与 `one_active` 唯一索引，先评估收益。
+- **后续依赖**：R-07。
+
+### R-17 · 自定义工作流编排
+
+- **目标**：第 4 步「用户自定义工作流」。
+- **涉及文件**：`v3/frontend`（React Flow）、`v3/planner.py`（plan schema 扩展为 DAG）、`v3/worker.py`（依赖顺序执行）。
+- **验收标准**：可拖拽 3 个以上模块并保存；DAG 环检测；依赖失败时下游标记跳过；执行记录与手写路线一致。
+- **已知限制**：不做插件市场。
+- **后续依赖**：R-11、R-12。
+
+### R-18 · 竞赛材料
+
+- **目标**：P0–P2 完成后再做（指令第 24 节明确排最后）。
+- **涉及文件**：`v3/reports/`、`docs/`。
+- **验收标准**：技术报告每个数字有 code/test 出处；申报书与 `ORIGINALITY.md` 一致；PPT 每页可回溯到代码或归档。
+- **已知限制**：组委会资格未确认，文档不得宣称已获认可。
+- **后续依赖**：全部前置。
+
+## 三、明确不做（写进 DECISIONS 而非无限期挂着）
+
+1. 通用大模型微调——指令第 11 节已排除；LLM 只提案。
+2. 把计算预测表述为临床疗效——永久排除。
+3. 删除负结果（`egfr_external` 特异度 0）——永久排除。
+4. 用随机数或降级结果伪装训练模型——永久排除。
+5. 12 个前端中心一次性全铺——按 R-14 逐个来，避免空壳页面。
+6. 为竞赛包装而新增无证据功能——指令第 20 节禁止。
+
+## 四、建议执行顺序（两个迭代）
+
+**迭代 1（清 P0，约 1 天）**：R-01 → R-02 → R-04 → R-05，R-03 由你拍板。
+**迭代 2（补第 2 步断点，约 1 周）**：R-06 → R-08 → R-09，之后视情况 R-11 或 R-12。
+
+每轮结束按指令第 23 节格式报告：完成项、改动文件、实际命令、真实测试结果、科研有效性审查、未解决问题、真实阻塞、下一阶段、Commit。

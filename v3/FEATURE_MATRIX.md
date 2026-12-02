@@ -8,8 +8,8 @@
 
 | 项 | 实测 |
 |---|---|
-| V3 测试 | **111 passed** |
-| Legacy 回归 | **76**（75 通过 + 1 项 Windows 无 POSIX SIGTERM 跳过） |
+| V3 测试 | **124 passed** |
+| Legacy 回归 | **76**（收口前最后实测；Streamlit 平台已移出主线，见标签 `legacy-v2-final`） |
 | Pharm 回归 | **13 tests OK**（含联网开关，116.67 s） |
 | 压力/容量 | `v3/tests/stress_probe.py` 5 组 10 断言全通过 |
 | 容器化 | 镜像构建 22/22；`docker compose up` 后 api healthy；罐内任务复算通过 |
@@ -27,7 +27,7 @@
 | AIDD ChEMBL / PubChem / 描述符 | A | `target`、`herb_disease` 实跑；12 描述符与 PubChem 完整 InChIKey 核对 |
 | 靶点专属 RF 训练（骨架留出） | A | 1328/278，骨架交集 0，ROC-AUC 0.8768，平衡准确率 0.5500；`model_id` 与 PHASE4 一致 |
 | 冻结模型外部核验 | **A / F** | 11 项测定、泄漏排除；阴性压力组特异度 0.0000，**筛选用途未通过**（负结果保留） |
-| 模型批量筛选候选分子 | **A** | `screen` 路线：10203 条真实 ChEMBL 候选 → 排除 1606 条训练重叠 → 打分 → 适用域 81.8% → Lipinski → 候选清单；报告骨架多样性（20 条候选 = 15 个唯一骨架）并禁止外推富集幅度 |
+| 模型批量筛选候选分子 | **A** | `screen` 路线：10203 条真实 ChEMBL 候选 → 排除 1606 条训练重叠 → 打分 → 适用域 81.8% → Lipinski → 候选清单；`ranking=scaffold` 按骨架配额（每骨架保底 1、其余 n^0.5）排序，报告 `score_cost` 与单骨架占比，并禁止外推富集幅度 |
 | Lipinski / PAINS / Brenk | B/F | `chem_filter.py`；旧 Brenk 未覆盖完整规则库；未接入 V3 路线 |
 | SHAP、不确定性、UMAP、Butina、MCS、药效团、KNIME | B | 模块存在（`utils/*`），端到端科研输出待验；未接入 V3 |
 | Smina、PLIP、批量对接、3D、激酶相似性 | B | `docking_utils.py`、`interaction_utils.py`、`pages/kinase_similarity.py`；V3 目前只调度 Vina |

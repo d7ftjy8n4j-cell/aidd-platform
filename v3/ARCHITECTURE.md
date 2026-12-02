@@ -35,7 +35,7 @@ Windows / Linux 主机
 5. 结果写入临时 ZIP → `archive.verify()` **重新跑一遍计算并比对** → 通过后原子改名。
 6. 任一步失败 → `failed` + 可读原因；Worker 崩溃 → 遗留 `running` 在重启时标记为中断。
 
-## 3. 六条路线
+## 3. 七条路线
 
 | 路线 | 输入 | 主要产物 |
 |---|---|---|
@@ -44,6 +44,7 @@ Windows / Linux 主机
 | `target` | ChEMBL CHEMBL50、PubChem CID 5280343 | 身份核对、12 描述符、参考证据 |
 | `egfr_rf` | 仓库内 ChEMBL IC50 快照 | 可移植 JSON 树模型、逐行划分、样本外指标 |
 | `egfr_external` | 11 项测定快照 | 校准后指标、适用域覆盖、门槛判定 |
+| `screen` | 候选库快照（CSV / SMILES 行） | 打分表、适用域、Lipinski、配额多样性候选清单 |
 | `redock` | RCSB 5AUW、PubChem 3D SDF、RCSB ligand | 姿势、晶体坐标系 RMSD、Vina 日志 |
 
 ## 4. 数据契约
@@ -82,5 +83,5 @@ Windows / Linux 主机
 
 ## 8. 未实现（后续服务化）
 
-PostgreSQL、对象存储、GPU 分队列、多租户鉴权、节点式工作流编辑器、组学与 RAG 模块、
-论文级图表导出（SVG/PDF/TIFF）。
+PostgreSQL / 对象存储 / GPU 分队列、多租户鉴权、节点式工作流编辑器、组学与 RAG 模块、
+文献检索与多智能体角色化、实验数据多类型导入。

@@ -1,23 +1,10 @@
-"""Load public helpers when used so pure chemistry does not initialize UI modules."""
+"""Pure descriptor helpers shared by the V3 research core.
 
-from importlib import import_module
+The legacy Streamlit application and its UI modules were removed in the V3-only
+consolidation. What remains here is the calculation layer the V3 routes import
+(`v3/model.py`, `v3/science.py`); it has no Streamlit or database dependency.
+"""
 
-_EXPORTS = {
-    "Pipeline": "pipeline",
-    "SingleMoleculeResult": "pipeline",
-    "DataFetcher": "data_fetcher",
-    "CompoundRecord": "data_fetcher",
-    "FetchResult": "data_fetcher",
-    "ClusterEngine": "cluster_engine",
-    "ClusterResult": "cluster_engine",
-    "ClusteringSummary": "cluster_engine",
-}
-__all__ = list(_EXPORTS)
+from .teach_lab import DESCRIPTOR_NAMES, clean_activity_data, compute_descriptors
 
-
-def __getattr__(name):
-    if name not in _EXPORTS:
-        raise AttributeError(name)
-    obj = getattr(import_module(f".{_EXPORTS[name]}", __name__), name)
-    globals()[name] = obj
-    return obj
+__all__ = ["DESCRIPTOR_NAMES", "clean_activity_data", "compute_descriptors"]

@@ -2,9 +2,9 @@
 
 ## 概览
 
-V3.0（YCG Research Studio）是 FastAPI + React 的科研工作站，与根目录的 Legacy Streamlit
-教学平台并存于同一仓库但**互不依赖**：`v3/` 不导入 `streamlit`，`app.py`/`pages/`
-不导入 `v3`。两者的依赖清单分别是 `v3/requirements.txt` 与 `requirements.txt`。
+V3.0（YCG Research Studio）是 FastAPI + React 的科研工作站。V1/V2 的 Streamlit
+教学平台已于 V3 收口后从主线移除，代码保留在标签 `legacy-v2-final` 与 Git 历史中，
+不再参与构建、测试与部署。`v3/` 不导入 `streamlit`（`test_core_is_headless` 断言）。
 
 历史阶段记录见 [PHASE2.md](PHASE2.md)、[PHASE3.md](PHASE3.md)、[PHASE4.md](PHASE4.md)；
 验收台账与证据见 [ACCEPTANCE.md](ACCEPTANCE.md)。
@@ -14,7 +14,6 @@ V3.0（YCG Research Studio）是 FastAPI + React 的科研工作站，与根目�
 | 组件 | 版本 | 说明 |
 |---|---|---|
 | Python（V3） | **3.12** | `numpy==2.5.5` 要求 ≥3.12，3.11 无法安装 |
-| Python（Legacy） | 3.11 | `requirements.txt` + torch 2.5.1+cpu |
 | Node（前端） | 22 / 26 | `v3/frontend`，`npm ci && npm run build` |
 | AutoDock Vina | 1.2.5 | 仅 `redock` 路线需要；置于 PATH |
 | Open Babel | 3.2.1 | 结构制备；`obabel` 在 PATH |
@@ -71,10 +70,7 @@ docker compose up --build              # api + worker，共享 studio-data 卷
 # V3（需要 conda ycg-v3 与 v3.bootstrap）
 python -m pytest v3/tests -q                       # 124 passed
 
-# Legacy AIDD（需 dev-requirements + torch）
-python -m pytest tests/ -q                         # 75 passed, 1 skipped
-
-# Pharm-Lab（需 matplotlib-venn / pyvis）
+# Pharm-Lab（独立仓库，需 matplotlib-venn / pyvis）
 cd ../pharm-lab && python -m unittest discover -s tests   # 13 tests, skipped=2
 
 # 压力/容量（需运行中的服务）
