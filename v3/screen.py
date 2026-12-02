@@ -29,10 +29,22 @@ from rdkit.Chem.Scaffolds import MurckoScaffold
 
 from v3 import alerts as structural_alerts
 from v3 import handoff as ho
-from v3.science import digest
+from v3.science import META, digest
 from v3.model import benchmark, predict
 
 RDLogger.DisableLog("rdApp.*")
+
+
+def _activity_meta():
+    """Snapshot metadata for the archived activity deck every EGFR model trains on.
+
+    Read from the pinned file rather than passed down: the screening route must
+    describe the same dataset as the training route, and a caller could otherwise
+    hand it a different provenance string.
+    """
+    import json
+
+    return json.loads(META.read_bytes())
 
 FP_RADIUS = 2
 FP_BITS = 2048
@@ -548,6 +560,16 @@ def analyze(state, csv, options, progress, encoded, captures=None):
     }
     for name, frame_ in table.items():
         outputs[f"tables/{name}.csv"] = frame_.to_csv(index=False, lineterminator="\n").encode()
+    # The screening route trains its own model, so it publishes the same card pair
+    # the training route does. A score without its target, snapshot and split is
+    # not reviewable, and the card digests are recorded in the summary before it
+    # is encoded so replay sees the same bytes.
+    from v3.science import attach_training_cards
+
+    attach_training_cards(
+        outputs, summary, card=card, metrics=metrics, meta=_activity_meta(),
+        model_id=model_id, route="screen",
+    )
     outputs["summary.json"] = encoded(summary)
 
     retro = summary["retrospective"]

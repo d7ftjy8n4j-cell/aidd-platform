@@ -8,7 +8,7 @@
 
 | 项 | 实测 |
 |---|---|
-| V3 测试 | **442 passed, 3 skipped** |
+| V3 测试 | **478 passed, 3 skipped**（84.91 s） |
 | Legacy 回归 | **76**（收口前最后实测；Streamlit 平台已移出主线，见标签 `legacy-v2-final`） |
 | Pharm 回归 | **13 tests OK**（含联网开关，116.67 s） |
 | 压力/容量 | `v3/tests/stress_probe.py` 5 组 10 断言全通过 |
@@ -26,6 +26,7 @@
 | 比较与旧版 ZIP 全表复算 | A | `tests/test_extended.py`；跨版本用 `replay_compare` 分级判定 |
 | AIDD ChEMBL / PubChem / 描述符 | A | `target`、`herb_disease` 实跑；12 描述符与 PubChem 完整 InChIKey 核对 |
 | 靶点专属 RF 训练（骨架留出） | A | 1328/278，骨架交集 0，ROC-AUC 0.8768，平衡准确率 0.5500；`model_id` 与 PHASE4 一致 |
+| 数据卡 / 模型卡 | **A** | `v3/cards.py`：`egfr_rf` 与 `screen` 归档写 `cards/dataset-card.json`、`cards/model-card.json`、`cards/model-card.md`，摘要记两者 SHA-256。靶点白名单只含 CHEMBL203（未登记靶点拒发卡）；`calibration.state=calibrated` 必须同时带 method 与 evidence；外部核验缺省 `not_run_in_this_archive`。实测 `screen` 归档 26 成员含 3 张卡、复算通过 |
 | 冻结模型外部核验 | **A / F** | 11 项测定、泄漏排除；阴性压力组特异度 0.0000，**筛选用途未通过**（负结果保留） |
 | 模型批量筛选候选分子 | **A** | `screen` 路线：10203 条真实 ChEMBL 候选 → 排除 1606 条训练重叠 → 打分 → 适用域 81.8% → Lipinski → 候选清单；`ranking=scaffold` 按骨架配额（每骨架保底 1、其余 n^0.5）排序，报告 `score_cost` 与单骨架占比，并禁止外推富集幅度 |
 | Lipinski | **A** | `screen` 路线逐候选判定并作为候选池过滤条件 |

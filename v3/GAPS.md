@@ -34,7 +34,8 @@
 | 模型不确定性、适用域之外的报告 | 部分 | 适用域已有（`screen` 路线 `in_domain`）；不确定性区间未实现 |
 | 药效团、UMAP、Butina 聚类、最大公共子结构 | **未开始** | 四个关键词在 v3/ 内均无 |
 | LSTM 分子生成 | **未开始** | `grep -ri LSTM v3/*.py` 为空 |
-| KNIME 兼容导出、数据卡、模型卡 | **未开始** | 无对应文件；`evidence/` 下无 card |
+| KNIME 兼容导出 | **未开始** | 无对应文件 |
+| 数据卡 / 模型卡 | **已具备（本轮）** | `v3/cards.py`：`egfr_rf` 与 `screen` 每次训练写 `cards/dataset-card.json`、`cards/model-card.json`、`cards/model-card.md`，摘要记两者 SHA-256。卡片固化靶点白名单（只允许 `CHEMBL203`/P00533，未登记靶点拒发卡）、终点定义、12 个描述符顺序、清洗阶段、骨架划分、训练范围、未校准状态与「明确不适用」清单；`external_validation` 缺省写 `not_run_in_this_archive`。实测 `screen` 归档 26 成员含 3 张卡、复算通过；24 项卡片用例 + 1 项路线链路断言 |
 | Smina 引擎 | **已接入（本轮）** | `redock` 路线新增 `engine=vina|smina`，服务端校验 `docking.available_engines()`；未安装时任务明确失败并列出已安装引擎，不换引擎冒充。本机只装了 vina，smina 分支经单测（缺引擎报错、选项校验）验证 |
 | PLIP 相互作用分析 | **已实现，未接入路线** | `docking.plip_interactions`，未安装时如实报「未安装 PLIP」而非伪造；有 2 项测试；同样没有路线调用 |
 
@@ -46,7 +47,7 @@
 | 缓存 / 限流 / 版本记录 / 来源记录 | **本轮完成** | `v3/dataservices.py`：内容寻址缓存、按主机限流、ETag/Last-Modified 记为 `version`、每份文档带 url/method/params/sha256/attempts/cache；17 项测试 |
 | 统一实体标识（化合物 / 靶点 / 结构 / 疾病） | **已具备（本轮）** | `v3/entities.py`：四类记录 + 格式校验 + 冲突/歧义/立体化学问题；`target`/`herb_disease` 路线把身份写入 `reference.json` 与 `summary.json`，报告在有问题时给出「标识核对提示」；31 项测试 + 1 项路线级断言 |
 | 疾病标识 DOID / EFO / MONDO | **已具备校验（覆盖仍限 DOID 使用）** | `entities.disease` 校验三种格式；实际路线仍只用 DOID:9352，EFO/MONDO 数据接入未做 |
-| Ensembl ID、ChEMBL Target ID 统一解析 | **未开始** | 无 |
+| Ensembl ID、ChEMBL Target ID 统一解析 | **已具备格式校验** | `entities.py` 校验 `CHEMBL\d+`、`ENS(G|T|P|MUSG|MUST|MUSP)\d{6,}`、UniProt、Entrez；**未做**的是从外部服务自动解析并写入这些 ID（当前由路线实际取到的值填入） |
 | 映射失败 / 多候选 / 立体化学差异可见 | **已具备（本轮）** | `problems` 以 `invalid/conflict/stereo/ambiguous/missing` 编码记录；`same_entity` 在只有名称时返回 `None` 而不是 `True` |
 
 ### §11 AI 科研智能体
@@ -67,17 +68,17 @@
 | 文献关键词检索、PMID/DOI 校验、证据等级 | **已具备** | `v3/rag.py` |
 | 用户上传论文 | **未开始** | 无上传入口与解析 |
 | 文献分段、向量索引、语义检索、重排序 | **未开始** | 无 embedding、无向量库（pgvector 未引入） |
-| 撤稿 / 更正状态提示 | **未开始** | 无 |
-| 文献去重 | **未开始** | 无 |
+| 撤稿 / 更正状态提示 | **已具备** | `rag.py` 把带 retraction / correction / expression-of-concern 标注的记录归为 `claim_type="retracted"`，`literature.py` 在摘要与报告中单列 `retracted_or_corrected` 计数 |
+| 文献去重 | **未开始** | `rag.py` 按 PMID 收敛同一记录的重复引用，未做跨库（PMID/DOI/预印本）同一研究归并 |
 
 ### §13 组学
 
 | 要求 | 状态 | 说明 |
 |---|---|---|
 | 表达矩阵 QC / PCA / 差异表达 / 火山 / 热图 / GO / KEGG | **已具备** | `omics` 路线实跑 |
-| GSEA | **未开始** | `grep -ci gsea v3/omics.py` = 0 |
+| GSEA | **已具备** | `omics.gsea()`：按差异表的 t 统计量做预排序 GSEA，基因集标签置换 1000 次（seed=7，min_size 5 / max_size 500）；`test_omics_extensions.py` 覆盖。**GSEA 图**仍未实现，只有 `tables/gsea.csv` |
 | 批次效应与协变量处理 | **部分** | 只解析 batch 字段并报告，未做校正 |
-| 效应量 | **未开始** | `effect_size` / `cohen` 在 omics 内为 0 |
+| 效应量 | **已具备** | `omics._hedges_g`（差异表逐基因）与 `wetlab.hedges_g` / `bootstrap_effect`（Hedges' g + bootstrap 95% CI） |
 
 ### §14 分子结构与计算模拟
 
@@ -117,8 +118,9 @@
 1. **§10 统一实体标识**（部分完成）：化合物/靶点/结构/疾病标识记录 + 歧义报告，
    接到现有 `target`、`herb_disease` 的身份核对上。
 2. **§09 结构警报**（PAINS/Brenk）：纯本地计算、可离线验证，先补科学安全网。
-3. **§11 工具注册表 + Provider 抽象**：把单工具扩展为注册表，provider 接口化。
-4. **§12 语义检索**：上传、分段、向量、重排；需先定 embedding 来源（本地或 API）。
+3. ~~**§11 工具注册表 + Provider 抽象**~~（已完成）。
+4. **§09 批量虚拟筛选接入路线**：`docking.batch_screen` 已有并发与失败隔离，但无路线调用。
+5. **§12 语义检索**：上传、分段、向量、重排；需先定 embedding 来源（本地或 API）。
 5. **§09 GNN 训练接入**：`utils/teach_lab.py` 的模型迁入 V3 引擎并绑定靶点/终点。
 6. **§18 Word/Excel 与缺失图表**（含 MD 多帧曲线与 RMSF）。
 7. **§17 前端中心化**：按使用频率拆分，不做空壳页面。
@@ -130,7 +132,8 @@
 |---|---|
 | §10 缓存 / 限流 / 重试 / 版本 / 来源记录 | `v3/dataservices.py`；`v3/tests/test_dataservices.py` 17 项通过；`v3/science.py::fetch_source` 委托该服务，原 404 不重试的契约测试仍通过 |
 | §10 统一实体标识 | `v3/entities.py` + `v3/tests/test_entities.py` 31 项 + `test_identity_route.py` 路线级断言；归档实测 `reference.json` 含 EGFR/P00533/CHEMBL203/1956 与槲皮素 InChIKey、connectivity |
-| §09 PAINS / Brenk | `v3/alerts.py` + 8 项测试；`screen` 路线实跑 800 候选 → 命中 739、干净 61；全量 **405 passed / 3 skipped** |
+| §09 PAINS / Brenk | `v3/alerts.py` + 8 项测试；`screen` 路线实跑 800 候选 → 命中 739、干净 61；当时的全量 405 项 |
 | §14 引擎与 PLIP 接线 | `redock` 路线：真实端到端 9 姿势、最优 RMSD **0.7403 Å**、PLIP 缺失如实记录；新增 `test_redock_engine.py` 5 项 |
 | §11 Provider 抽象 + 工具注册表 + 预算 | `v3/providers.py`、`v3/toolregistry.py`、`GET /api/model`；新增 `test_llm_layer.py` 20 项 |
-| §18 MD 时间序列 + 曲线 + Word/Excel | `md.py` 逐帧采样与 RMSF、`figures_md.py`、`v3/exports.py`；归档实测含 `report.docx`/`tables.xlsx` 并可被 python-docx/openpyxl 重新打开；新增 `test_exports.py` 12 项；全量 **442 passed / 3 skipped** |
+| §09 数据卡 / 模型卡 | `v3/cards.py`；24 项用例 + 1 项筛选路线链路断言；实跑 `egfr_rf` 与 `screen` 归档均含 3 张卡且复算通过；全量 **478 passed / 3 skipped** |
+| §18 MD 时间序列 + 曲线 + Word/Excel | `md.py` 逐帧采样与 RMSF、`figures_md.py`、`v3/exports.py`；归档实测含 `report.docx`/`tables.xlsx` 并可被 python-docx/openpyxl 重新打开；新增 `test_exports.py` 12 项；当时的全量 442 项 |

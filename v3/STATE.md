@@ -69,7 +69,7 @@ docker compose up --build              # api + worker，共享 studio-data 卷
 
 ```bash
 # V3（需要 conda ycg-v3 与 v3.bootstrap）
-python -m pytest v3/tests -q                       # 442 passed, 3 skipped
+python -m pytest v3/tests -q                       # 478 passed, 3 skipped
 
 # Pharm-Lab（独立仓库，需 matplotlib-venn / pyvis）
 cd ../pharm-lab && python -m unittest discover -s tests   # 13 tests, skipped=2
@@ -107,6 +107,15 @@ OpenAI chat-completions 协议）。选择顺序：`YCG_LLM_PROVIDER` → 有密
 
 AI 仍只有提案权：注册表里没有 `execute` 权限，`describe_routes` 是唯一的只读工具，
 `propose_plan` 的结果必须经人工审核才能排队。
+
+### 数据卡与模型卡
+`egfr_rf` 与 `screen` 每次训练都写 `cards/dataset-card.json`、`cards/model-card.json`、
+`cards/model-card.md`，摘要记录两者的 SHA-256。卡片固化靶点白名单（只允许
+`CHEMBL203`/P00533）、终点与标签定义、12 个描述符的顺序、清洗阶段、骨架划分、
+训练范围、未校准状态，以及「明确不适用」清单（临床疗效、跨靶点迁移、把骨架留出
+AUC 当前瞻性能）。`external_validation` 缺省写 `not_run_in_this_archive`——沉默不读作通过。
+同一份数据卡在 `egfr_rf` 与 `screen` 两条路线上得到相同摘要（`4615ce4d…`），可作为
+跨路线一致性检查。
 
 ### 对接引擎
 `redock` 路线支持 `engine=vina|smina` 与 `plip=true`。引擎由服务端实际探测，未安装则任务

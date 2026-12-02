@@ -1,5 +1,41 @@
 # V3.0 P0 首轮
 
+## 数据卡与模型卡 · 第十九轮（2026-12-02）
+
+§09 要求「数据卡、模型卡」，而此前 `v3/` 里没有任何 card 产物——只有一个测试断言
+「ROC 图的 AUC 要等于模型卡记录的指标」，而模型卡本身并不存在。也就是说模型的可信度
+全部散落在报告正文与代码常量里，第三方无法在不读源码的前提下判断一个分数能不能用。
+
+**`v3/cards.py`（新）**
+
+- `dataset_card()`：来源 URL / 抓取时间 / 快照 SHA-256、靶点、终点与 pIC50 定义、
+  标签边界、计数（文件行数 / 清洗后 / 训练 / 测试 / 测试阳性）、逐步清洗阶段、骨架划分、
+  许可与局限；
+- `model_card()`：模型 SHA-256、路线、阈值、**有序**特征列表与来源、超参数、训练数据卡
+  摘要（链式绑定）、骨架留出指标、校准状态、适用域（含训练区间）、外部核验、适用 / 不适用 / 局限；
+- 硬性拒绝：未登记靶点（`CHEMBL9999` 之类）不能发卡——EGFR 模型不得被贴成别的靶点；
+  `calibration.state=calibrated` 必须同时给 `method` 与 `evidence`；`not_estimable` 必须给理由；
+  局限列表为空直接报错（卡片的意义就是声明边界）；
+- `external_validation` 缺省为 `not_run_in_this_archive` 并附「不要把本次骨架留出 AUC 当作
+  外部预测性能」——沉默绝不读作通过；
+- 字节确定性：键排序、固定分隔符、无时钟，`digest()` 与归档字节一致。
+
+**接线**：`science.attach_training_cards()` 同时服务 `egfr_rf` 与 `screen`，写
+`cards/{dataset,model}-card.json` 与 `model-card.md`，并把两个摘要写进 `summary.json`。
+
+**实跑证据**
+
+- `egfr_rf`：HTTP + 真实 Worker，`complete`、`复算通过`；归档新增 3 张卡；
+  模型卡记录 ROC-AUC 0.8768、平均精确率 0.9673、平衡准确率 0.5500、训练 1328 / 测试 278（阳性 228）；
+- `screen`：同一入口，`complete`、`复算通过`；归档 26 成员含 3 张卡，`model_id` 与
+  `summary.json` 一致，数据卡摘要与 `egfr_rf` 相同；
+- 测试：新增 `test_cards.py` 24 项 + `test_screen.py` 路线链路断言 1 项；全量
+  **478 passed / 3 skipped**（84.91 s）。
+
+**文档据实修正**：GAPS 里 GSEA、效应量、撤稿提示、Ensembl/ChEMBL 格式校验四处标着
+「未开始」，实际已在 `omics.py` / `wetlab.py` / `rag.py` / `entities.py` 实现；ACCEPTANCE
+与 STATE 的测试数（348 / 442）同步到实测 478。
+
 ## 论文级导出与 MD 时间序列 · 第十八轮（2026-12-02）
 
 §18 要求 Word/Excel 导出与 RMSD/RMSF/Rg 等曲线，而 MD 此前**只有终态标量**——一条

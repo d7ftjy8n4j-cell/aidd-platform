@@ -322,3 +322,26 @@ def test_score_mode_diag_reports_no_quota(monkeypatch):
     screen.select_shortlist(_analogue_pool(), 10, "score", diag=diag)
     assert diag["mode"] == "score"
     assert diag["quota_exponent"] is None and diag["largest_quota"] is None
+
+
+def test_the_screening_archive_carries_the_card_pair(screened):
+    """A screening score is only reviewable next to what it was trained on."""
+    import hashlib
+
+    from v3 import cards
+
+    outs, summary = screened["outs"], screened["summary"]
+    assert {
+        "cards/dataset-card.json",
+        "cards/model-card.json",
+        "cards/model-card.md",
+    } <= set(outs)
+    dataset = json.loads(outs["cards/dataset-card.json"])
+    model = json.loads(outs["cards/model-card.json"])
+    assert dataset["kind"] == "dataset" and model["kind"] == "model"
+    assert model["route"] == "screen"
+    assert model["model_id"] == summary["model_id"]
+    assert model["training_data"]["card_sha256"] == cards.digest(dataset)
+    assert summary["dataset_card_sha256"] == cards.digest(dataset)
+    assert summary["model_card_sha256"] == cards.digest(model)
+    assert hashlib.sha256(outs["cards/model-card.json"]).hexdigest() == cards.digest(model)

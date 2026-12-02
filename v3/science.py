@@ -32,6 +32,130 @@ CANDIDATES_SHA = "22005ea86e30cbd0e3f697e613e3c23004d0e0ac92e124a3001b0614976091
 CHECKOUT_SHA = "b61f866d26929fdc922dcc7b60454dfe86f3dc35da8ed53536614fcae7324193"
 EXPORT_SHA = "79068a1ed591d3ee650101057d70c288424df38456d5702ded7c9fc4e479c70c"
 CASE = {"herb": "甘草", "doid": "DOID:9352", "ob_min_pct": 30, "dl_min": 0.18}
+
+#: Card text is a claim about scope, so it is fixed here rather than assembled
+#: per run: a model that quietly widens its own scope between runs is worse than
+#: no card at all.
+DATASET_NAME = "ChEMBL 人类 EGFR IC50 活性快照"
+DATASET_LIMITATIONS = (
+    "单一历史快照：精确 ChEMBL release 未确定，也没有时间外推验证。",
+    "标签只来自 IC50 一个终点；未混入 Ki/Kd/EC50，但也未跨终点校准。",
+    "只覆盖同一数据库内部的骨架外推，不代表跨实验室或前瞻性预测能力。",
+)
+DATASET_LICENCE = "ChEMBL 数据 CC BY-SA 3.0；精确 release 未确定，公开使用前需补查"
+MODEL_LIMITATIONS = (
+    "随机森林在训练范围外只做外推，卡片不提供不确定度区间。",
+    "概率未校准：单棵树投票均值不是经过频率校准的概率。",
+    "适用域只有逐描述符的训练范围检查，偏宽，不能代替相似性域。",
+)
+MODEL_INTENDED_USE = (
+    "在同一历史快照衍生的问题上做候选排序与优先级比较。",
+    "为湿实验选择提供待验证假设，不提供疗效结论。",
+)
+MODEL_OUT_OF_SCOPE = (
+    "临床疗效、毒性或安全性判断。",
+    "未在卡片登记的靶点；EGFR 模型不得迁移到其他激酶。",
+    "把骨架留出 AUC 当作前瞻性预测性能或外部验证结果。",
+)
+
+
+def training_cards(*, card, metrics, meta, model_id, route):
+    """Build the dataset/model card pair for one training run.
+
+    Everything here is measured upstream — ``card`` is the exported model, the
+    ``metrics`` and ``cleaning`` stages come from the same benchmark call, and
+    ``meta`` is the archived snapshot metadata. Nothing is filled in by hand.
+    """
+    from v3 import cards as cardmod
+
+    cleaned = metrics["n_train"] + metrics["n_test"]
+    dataset = cardmod.dataset_card(
+        name=DATASET_NAME,
+        source={
+            "url": meta.get("url")
+            or "https://www.ebi.ac.uk/chembl/api/data/activity.json"
+            "?target_chembl_id=CHEMBL203&standard_type=IC50",
+            "method": meta.get("method")
+            or f"chembl_webresource_client {meta.get('chembl_client_version', '未知')} 一次性导出",
+            "retrieved_utc": meta["created_utc"],
+            "sha256": card["source_sha256"],
+        },
+        target=card["target"],
+        endpoint={
+            "activity_type": "IC50",
+            "unit": "nM",
+            "definition": "pIC50 = 9 - log10(IC50[nM])；阳性 pIC50 ≥ 6，阴性 ≤ 5，5–6 之间排除",
+        },
+        labels={
+            "positive": "pIC50 ≥ 6（IC50 ≤ 1 μM）",
+            "negative": "pIC50 ≤ 5（IC50 ≥ 10 μM）",
+            "excluded": "5 < pIC50 < 6 的中间活性，以及清洗阶段剔除的重复或冲突记录",
+        },
+        counts={
+            "rows_in_file": int(meta.get("n_records") or cleaned),
+            "molecules_after_cleaning": cleaned,
+            "train": metrics["n_train"],
+            "test": metrics["n_test"],
+            "test_positive": metrics["n_test_positive"],
+        },
+        cleaning=metrics["cleaning"],
+        split={
+            "method": card["split_method"],
+            "shared_scaffolds": metrics["shared_scaffolds"],
+        },
+        licence=DATASET_LICENCE,
+        limitations=DATASET_LIMITATIONS,
+        member="data/activities.csv",
+    )
+    model = cardmod.model_card(
+        model_sha256=model_id,
+        route=route,
+        target=card["target"],
+        endpoint=card["endpoint"],
+        threshold=metrics["threshold"],
+        features=card["features"],
+        feature_source="utils.teach_lab.DESCRIPTOR_NAMES",
+        hyperparameters=card["parameters"],
+        dataset={
+            "card_sha256": cardmod.digest(dataset),
+            "member": "cards/dataset-card.json",
+            "split": card["split_method"],
+            "n_train": metrics["n_train"],
+            "n_test": metrics["n_test"],
+            "n_test_positive": metrics["n_test_positive"],
+        },
+        metrics={key: metrics[key] for key in (
+            "roc_auc", "average_precision", "balanced_accuracy")},
+        calibration={
+            "state": "uncalibrated",
+            "method": "未对森林投票均值做任何校准；egfr_external 路线另做了冻结模型的正则化 sigmoid 校准",
+        },
+        applicability_domain={
+            "rule": f"每个描述符都要落在训练范围 [{len(card['training_ranges'])} 个区间] 内；"
+                    "screen 路线另行加最大 Tanimoto 相似性判据",
+            "training_ranges": card["training_ranges"],
+        },
+        intended_use=MODEL_INTENDED_USE,
+        out_of_scope=MODEL_OUT_OF_SCOPE,
+        limitations=MODEL_LIMITATIONS,
+        member="cards/model-card.json",
+    )
+    return dataset, model
+
+
+def attach_training_cards(output, summary, *, card, metrics, meta, model_id, route):
+    """Write both cards into the archive and record their digests in the summary."""
+    from v3 import cards as cardmod
+
+    dataset, model = training_cards(
+        card=card, metrics=metrics, meta=meta, model_id=model_id, route=route
+    )
+    output["cards/dataset-card.json"] = cardmod.dumps(dataset)
+    output["cards/model-card.json"] = cardmod.dumps(model)
+    output["cards/model-card.md"] = cardmod.to_markdown(model).encode()
+    summary["dataset_card_sha256"] = cardmod.digest(dataset)
+    summary["model_card_sha256"] = cardmod.digest(model)
+    return dataset, model
 ROUTES = {
     "network": [
         "甘草与 DOID:9352 交集",
@@ -448,6 +572,15 @@ def run(
         model_id = digest(output["model.json"])
         table("model_membership", membership)
         summary.update(model_id=model_id, **metrics)
+        attach_training_cards(
+            output,
+            summary,
+            card=card,
+            metrics=metrics,
+            meta=meta,
+            model_id=model_id,
+            route=route,
+        )
         output["summary.json"] = encoded(summary)
         output["report.md"] = (
             f"# EGFR 骨架留出验证 · 待作者审核\n\n训练 {metrics['n_train']} 个分子，"
