@@ -165,6 +165,57 @@ def model():
     }
 
 
+@app.get("/api/system")
+def system():
+    """What this deployment can actually do, including what is missing.
+
+    A reviewer should be able to see that a docking engine, PLIP or an optional
+    exporter is absent, instead of discovering it from a failed run. No secret is
+    returned: only whether a component is present.
+    """
+    import importlib.util
+    import os
+    import shutil
+    import sys
+    from pathlib import Path
+
+    from v3 import docking, explain, science
+
+    def present(module):
+        return importlib.util.find_spec(module) is not None
+
+    obabel_candidates = [Path(sys.prefix) / "bin" / "obabel"]
+    if os.name == "nt":
+        obabel_candidates.insert(0, Path(sys.prefix) / "Library" / "bin" / "obabel.exe")
+    obabel = next(
+        (str(path) for path in obabel_candidates if path.is_file()),
+        shutil.which("obabel"),
+    )
+    return {
+        "versions": science.versions(),
+        "routes": sorted(science.ROUTES),
+        "engines": {
+            "supported": sorted(docking.ENGINES),
+            "installed": sorted(docking.available_engines()),
+            "open_babel": obabel,
+            "plip": shutil.which("plip"),
+        },
+        "optional": {
+            "openmm": present("openmm"),
+            "shap": explain.shap_available(),
+            "python_docx": present("docx"),
+            "openpyxl": present("openpyxl"),
+        },
+        "data_policy": {
+            "offline": os.getenv("YCG_OFFLINE", "") not in ("", "0", "false", "no"),
+            "cache": os.getenv("YCG_HTTP_CACHE", "1") not in ("0", "false", "no"),
+            "http_timeout_s": os.getenv("YCG_HTTP_TIMEOUT"),
+            "http_retries": os.getenv("YCG_HTTP_RETRIES"),
+        },
+        "workspace": {"serve_frontend": (ROOT / "frontend/dist/index.html").is_file()},
+    }
+
+
 @app.get("/api/projects")
 def projects():
     with store.db() as c:

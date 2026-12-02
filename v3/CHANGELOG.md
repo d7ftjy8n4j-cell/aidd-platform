@@ -1,5 +1,44 @@
 # V3.0 P0 首轮
 
+## 前端四中心 + 系统自检 · 第二十六轮（2026-12-02）
+
+§17 要求把单页工作台拆成功能中心。此前是一个页面 + 路线下拉：文献结果、证据摘要、环境状态
+都要靠翻归档才知道。本轮拆出四个入口，全部接真实接口。
+
+**`GET /api/system`（新）**
+
+返回 Python 与包版本、实现文件摘要、已装/支持的对接引擎、Open Babel 与 PLIP 的路径、
+可选组件（openmm / shap / python-docx / openpyxl）的布尔值、离线与缓存策略。
+**只报「有/没有」和路径，不返回任何密钥**——有测试逐个关键字断言。
+
+**`Centers.tsx`（新）**
+
+| 入口 | 内容 | 数据来源 |
+|---|---|---|
+| 科研工作台 | 原有 11 条路线流程、计划审核与结果视图 | 不变 |
+| 文献中心 | 检索词 + 审核人 → 建项目 → 审核 → 轮询 → 题录表（#/声明类型/标题/PMID/DOI/年份） | 同一套 `/api/projects`，**不绕过审核门禁** |
+| 证据中心 | 任务 × 模型 ID × 数据卡/模型卡摘要 × 加性残差 × 科研包下载 | `/projects`、`/result` |
+| 系统管理 | 版本、引擎、Open Babel/PLIP、可选组件、取数策略、实现摘要 | `/api/system` |
+
+侧栏新增「功能中心」导航，主区按中心切换；工作台原有 JSX 整体包进一个分支，行为不变。
+
+**实跑**
+
+```
+GET /api/system → 200
+  routes 11 · engines installed ['vina'] · open_babel True
+  optional {openmm: True, shap: True, python_docx: True, openpyxl: True}
+  policy {offline: False, cache: True}
+GET /        → 200（dist 已重建：37 modules → 含 Centers）
+```
+
+**测试**：新增 `test_system_api.py` 5 项（版本、引擎集合、可选组件为布尔、路线与策略、
+不含 api_key/secret/password/sk- 等字样）；`tsc --noEmit` 与 `vite build` 通过；
+全量 **559 passed / 3 skipped**（90.73 s）。
+
+**文档**：GAPS 的「12 个功能中心」改为「部分具备」并列出四个入口、系统管理行改为已具备、
+FEATURE_MATRIX 新增两行、STATE 新增「前端四个入口」小节、ACCEPTANCE 测试数同步。
+
 ## 多路线离线覆盖 + Open Babel 解析集中 · 第二十五轮（2026-12-02）
 
 上一轮只证明 `egfr_rf` 能离线重跑。本轮把覆盖面扩到**所有依赖外部数据的路线**，

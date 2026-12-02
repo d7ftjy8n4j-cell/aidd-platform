@@ -4,6 +4,7 @@ import './style.css'
 import {ValidationResults,type Validation} from './Validation'
 import {Feedback} from './Feedback'
 import {NetworkSettings,StructureReview,ScreenSettings,DataTable,MDSettings,MDResults,BatchDockSettings,BatchDockResults,type Structure,type Settings,type MDSummary,type BatchDockSummary} from './PhaseTwo'
+import {LiteratureCentre,EvidenceCentre,SystemCentre} from './Centers'
 
 import type {DockingData,GraphData} from './ScienceViews'
 const GraphView=lazy(()=>import('./ScienceViews').then(m=>({default:m.GraphView})))
@@ -42,6 +43,7 @@ function App(){
   const [dockReceptor,setDockReceptor]=useState<string|null>(null),[dockLigands,setDockLigands]=useState<string|null>(null)
   const [dockCenter,setDockCenter]=useState<number[]>([0,0,0]),[dockSize,setDockSize]=useState<number[]>([20,20,20]),[dockSeed,setDockSeed]=useState(42),[dockChain,setDockChain]=useState('')
   const [dark,setDark]=useState(false)
+  const [center,setCenter]=useState<'study'|'literature'|'evidence'|'system'>('study')
   async function guarded(action:()=>Promise<void>){setBusy(true);setError('');try{await action()}catch(e){setError(String((e as Error).message))}finally{setBusy(false)}}
   function toBase64(bytes:Uint8Array):string{let out='';const chunk=0x8000;for(let i=0;i<bytes.length;i+=chunk){out+=String.fromCharCode(...bytes.subarray(i,i+chunk))}return btoa(out)}
   function uploadMd(kind:'receptor'|'ligand',file:File){return guarded(async()=>{
@@ -67,9 +69,13 @@ function App(){
   const routeSelect=<select aria-label="研究路线" value={plan.route} onChange={e=>{resetSettings();setPlan({...plan,route:e.target.value})}}>{Object.entries(names).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
   return <div className={dark?'studio dark':'studio'}><aside><div className="brand"><span>药尘光</span><small>YCG Research Studio</small></div>
     <button onClick={fresh} disabled={busy}>＋ 新建研究</button><h3>科研项目</h3><nav>{items.map(p=><button disabled={busy} key={p.id} aria-current={id===p.id} onClick={()=>guarded(async()=>open(await api<Project>('/projects/'+p.id)))}>{p.question}</button>)}</nav>
+    <h3>功能中心</h3>
+    <nav>{([['study','科研工作台'],['literature','文献中心'],['evidence','证据中心'],['system','系统管理']] as const).map(([key,label])=>
+      <button key={key} aria-current={center===key} onClick={()=>setCenter(key)}>{label}</button>)}</nav>
     <button className="theme" onClick={()=>setDark(!dark)}>{dark?'浅色界面':'深色界面'}</button></aside><main>
     <header><div><small>药尘光 V3.0</small><h1>{project?'项目工作台':'新建研究'}</h1></div><span className="tag">本地工作区</span></header>
     {error&&<p role="alert" className="error">{error}</p>}
+    {center==='literature'?<LiteratureCentre api={api}/>:center==='evidence'?<EvidenceCentre api={api}/>:center==='system'?<SystemCentre api={api}/>:<>
     {!project?<section><h2>科学问题</h2><textarea aria-label="科学问题" maxLength={1000} rows={3} value={question} onChange={e=>setQuestion(e.target.value)} placeholder="输入研究问题，或选择下方已有真实数据的案例"/>
     <div className="actions">{examples.map((s,i)=><button key={s} onClick={()=>{setQuestion(s);setPlan({route:['herb_disease','target','network','redock','egfr_external','screen','literature','omics','md'][i],rationale:s})}}>{['甘草与糖尿病案例','EGFR 参考物案例','PPI 与富集案例','DAPK1 重对接案例','EGFR 独立核验案例','EGFR 批量筛选案例','文献检索案例','组学分析案例','分子动力学案例'][i]}</button>)}</div>
     <label>计划来源<select value={manual?'manual':'llm'} onChange={e=>setManual(e.target.value==='manual')}><option value="llm">科研助手 · 工具调用</option><option value="manual">研究者手动拟定</option></select></label>
@@ -135,6 +141,6 @@ function App(){
       {result.handoff&&<><h3>待审核的实验问题</h3><p>{result.handoff.question}</p><ul>{result.handoff.review_items.map(s=><li key={s}>{s}</li>)}</ul></>}
       <details><summary>来源与 SHA-256（{Object.keys(result.sources).length}）</summary>{Object.entries(result.sources).map(([n,s])=><p key={n}><b>{n}</b><small>{s.url}</small><code>{s.sha256}</code></p>)}</details></section>}
     {result&&selected&&<Feedback key={project.id+'/'+selected} path={path+'/tasks/'+selected+'/feedback'} api={api}/>}
-    </>}</main></div>
+    </>}</>}</main></div>
 }
 createRoot(document.getElementById('root')!).render(<App/>)

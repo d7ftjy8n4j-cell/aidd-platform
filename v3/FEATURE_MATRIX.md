@@ -8,7 +8,7 @@
 
 | 项 | 实测 |
 |---|---|
-| V3 测试 | **554 passed, 3 skipped**（90.59 s） |
+| V3 测试 | **559 passed, 3 skipped**（90.73 s） |
 | Legacy 回归 | **76**（收口前最后实测；Streamlit 平台已移出主线，见标签 `legacy-v2-final`） |
 | Pharm 回归 | **13 tests OK**（含联网开关，116.67 s） |
 | 压力/容量 | `v3/tests/stress_probe.py` 5 组 10 断言全通过 |
@@ -28,6 +28,8 @@
 | 靶点专属 RF 训练（骨架留出） | A | 1328/278，骨架交集 0，ROC-AUC 0.8768，平衡准确率 0.5500；`model_id` 与 PHASE4 一致 |
 | 数据卡 / 模型卡 | **A** | `v3/cards.py`：`egfr_rf` 与 `screen` 归档写 `cards/dataset-card.json`、`cards/model-card.json`、`cards/model-card.md`，摘要记两者 SHA-256。靶点白名单只含 CHEMBL203（未登记靶点拒发卡）；`calibration.state=calibrated` 必须同时带 method 与 evidence；外部核验缺省 `not_run_in_this_archive`。实测 `screen` 归档 26 成员含 3 张卡、复算通过 |
 | 离线数据包与离线重跑 | **A** | `v3/offline_pack.py`（export/verify/install）+ 离线读取忽略 TTL 并记录新鲜度；16 条目 / 4.0 MB 的 pack 覆盖 `target`、`literature`、`redock`、`herb_disease`、`network`、`egfr_rf`，全部离线 `complete / 复算通过` |
+| 前端四中心 | **A** | `Centers.tsx`：文献（Europe PMC 检索→PMID 核对→题录表）、证据（任务/模型/卡片摘要/残差/下载）、系统（`/api/system`）；`tsc --noEmit` 与 `vite build` 通过，`/` 实测 200 |
+| 系统自检接口 | **A** | `GET /api/system`：11 路线、引擎 installed=[vina] / supported=[smina,vina]、Open Babel 路径、可选组件 openmm/shap/docx/openpyxl 均 True（本机实测）、离线与缓存策略；5 项测试含「不返回密钥」 |
 | 森林内分歧（不确定性口径） | **A（有限口径）** | `model.vote_stats`：64 棵树 std/分位；`tables/screen_uncertainty.csv` + `summary.model_uncertainty`；实测 20 候选最大分歧 0.0265、阈值 0.05 命中 0；口径写明「不是置信区间、未校准」 |
 | 模型归因（置换 SHAP） | **A** | `v3/explain.py`：解释归档森林本身（`score_features` 同一遍历），背景 40 个训练分子等距抽样，`shap` 0.54.1；`screen` 前 3 名实跑加性残差 8.88e-16，`tables/shap_contributions.csv` + `figures/screen-shap` 四格式；口径写明「不是因果证据」 |
 | 化学信息学读数（聚类 / 公共子结构 / 药效团 / 化学空间） | **A** | `v3/cheminformatics.py`；`screen` 实跑 20 候选 → 9 簇（最大簇 6、30%）、MCS 6 原子 coverage 1.0、药效团 Acceptor 111 / Aromatic 67 / Donor…；化学空间 PCA 图四格式，轴标 PC1 10.6% / PC2 6.3% 并注明「非 UMAP」 |

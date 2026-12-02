@@ -41,6 +41,12 @@ YCG_OFFLINE=1 python -m v3.start --port 8000                       # 之后可�
 离线模式下缓存即使超过 TTL 也会被使用，但会报告 `freshness: stale` 与 `cache_age_s`；
 完全没有缓存时仍然明确失败并给出 URL，不联网补取、不用替代数据。
 
+## 前端四个入口
+`科研工作台`（11 条路线流程与审核门禁）、`文献中心`（Europe PMC 检索 → PMID 核对 → 题录表，
+仍走同一审核流程）、`证据中心`（任务 × 模型 ID × 数据卡/模型卡摘要 × 加性残差 × 科研包下载）、
+`系统管理`（`GET /api/system`：版本、实现摘要、引擎、Open Babel/PLIP、可选组件、取数策略）。
+系统接口只报「有/没有」，不返回任何密钥。
+
 ## 容器化
 
 ```bash
@@ -80,7 +86,7 @@ docker compose up --build              # api + worker，共享 studio-data 卷
 
 ```bash
 # V3（需要 conda ycg-v3 与 v3.bootstrap）
-python -m pytest v3/tests -q                       # 554 passed, 3 skipped
+python -m pytest v3/tests -q                       # 559 passed, 3 skipped
 
 # Pharm-Lab（独立仓库，需 matplotlib-venn / pyvis）
 cd ../pharm-lab && python -m unittest discover -s tests   # 13 tests, skipped=2
