@@ -206,6 +206,29 @@ def chemical_space(outputs):
     return _emit(fig, "screen-chemical-space")
 
 
+def shap_importance(outputs):
+    """Mean |SHAP| per descriptor across the explained molecules.
+
+    Attribution of the model's arithmetic, not a mechanism: the axis says so.
+    """
+    df = _read(outputs, "tables/shap_contributions.csv")
+    if df is None or df.empty:
+        return {}
+    means = (
+        df.assign(absolute=df["shap"].abs())
+        .groupby("feature")["absolute"]
+        .mean()
+        .sort_values()
+    )
+    fig, ax = _figure()
+    ax.barh(means.index, means.values, color=PALETTE["accent"],
+            edgecolor=PALETTE["primary"], linewidth=0.4)
+    ax.set_xlabel("mean |SHAP| over explained molecules (model score units)")
+    ax.set_title(f"Model attribution (n={df['molecule'].nunique()} molecules)")
+    ax.grid(axis="y", visible=False)
+    return _emit(fig, "screen-shap")
+
+
 def druglikeness(outputs):
     """Lipinski property spread of the shortlisted candidates."""
     df = _read(outputs, "tables/screen_shortlist.csv")
@@ -231,7 +254,7 @@ def druglikeness(outputs):
 
 RENDERERS = {
     "network": (enrichment_bubble, core_targets),
-    "screen": (screen_scores, druglikeness, chemical_space),
+    "screen": (screen_scores, druglikeness, chemical_space, shap_importance),
 }
 
 

@@ -17,6 +17,10 @@ matplotlib==3.10.6
 # 缺失时该路线如实报告「未安装 OpenMM」，不生成替代结果。
 openmm==8.6.1
 
+# 模型解释（v3/explain.py）：置换 SHAP。缺失时 screen 路线写 available=false 并说明原因。
+# 注：0.54.1 的 Requires-Dist 不含 numba，因此不需要降级 numpy。
+shap==0.54.1
+
 # 论文级导出（v3/exports.py）：Word 与 Excel。缺失时归档写入 export-unavailable.txt
 python-docx==1.2.0
 openpyxl==3.1.5

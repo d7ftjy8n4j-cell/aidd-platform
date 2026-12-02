@@ -19,6 +19,32 @@ from sklearn import __version__ as sklearn_version
 from utils.teach_lab import DESCRIPTOR_NAMES, clean_activity_data, compute_descriptors
 
 
+def score_features(card: dict, values) -> float:
+    """Score one already-computed descriptor vector with the archived forest.
+
+    Kept separate from :func:`predict` so an explainer can call the exact same
+    traversal on a numeric vector: if the two paths could disagree, an
+    explanation would describe a different model than the one being explained.
+    """
+    x = np.asarray(values, dtype=np.float32)
+    if x.shape != (len(card["features"]),):
+        raise ValueError(
+            f"特征向量长度应为 {len(card['features'])}，实际为 {x.shape}"
+        )
+    votes = []
+    for tree in card["trees"]:
+        node = 0
+        while tree["left"][node] != -1:
+            child = (
+                "left"
+                if x[tree["feature"][node]].item() <= tree["threshold"][node]
+                else "right"
+            )
+            node = tree[child][node]
+        votes.append(tree["p1"][node])
+    return float(np.mean(votes))
+
+
 def predict(card: dict, target: str, smiles: str) -> dict:
     if (
         target != "CHEMBL203"
@@ -31,22 +57,11 @@ def predict(card: dict, target: str, smiles: str) -> dict:
     if not feats or not all(math.isfinite(v) for v in feats.values()):
         raise ValueError("预测分子无有效结构")
     x = np.asarray([feats[n] for n in card["features"]], dtype=np.float32)
-    votes = []
-    for tree in card["trees"]:
-        node = 0
-        while tree["left"][node] != -1:
-            child = (
-                "left"
-                if x[tree["feature"][node]].item() <= tree["threshold"][node]
-                else "right"
-            )
-            node = tree[child][node]
-        votes.append(tree["p1"][node])
     outside = [
         n for n, (lo, hi) in card["training_ranges"].items() if not lo <= feats[n] <= hi
     ]
     return {
-        "p_class_1": float(np.mean(votes)),
+        "p_class_1": score_features(card, x),
         "outside_training_ranges": outside,
         "domain_note": "单变量范围只用于外推提示；模型未作概率校准。",
     }

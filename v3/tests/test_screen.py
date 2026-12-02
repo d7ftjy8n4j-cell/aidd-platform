@@ -363,3 +363,15 @@ def test_the_archive_carries_the_cheminformatics_readout(screened):
         assert "tables/screen_space.csv" in outs
         assert sum(space["explained_variance_ratio"]) <= 1.000001
         assert "PCA" in space["method"]
+
+
+def test_the_archive_carries_the_model_attribution(screened):
+    """SHAP must explain the same frozen model, and the arithmetic must add up."""
+    outs, summary = screened["outs"], screened["summary"]
+    explanation = summary["model_explanations"]
+    assert explanation.get("available") is not False, explanation
+    assert explanation["library"]["max_evals"] >= 2 * 12 + 1
+    assert explanation["max_additivity_residual"] < 1e-9
+    assert "tables/shap_contributions.csv" in outs
+    assert explanation["molecules"][0]["top"]
+    assert "不是因果证据" in explanation["note"]

@@ -70,7 +70,7 @@ docker compose up --build              # api + worker，共享 studio-data 卷
 
 ```bash
 # V3（需要 conda ycg-v3 与 v3.bootstrap）
-python -m pytest v3/tests -q                       # 527 passed, 3 skipped
+python -m pytest v3/tests -q                       # 538 passed, 3 skipped
 
 # Pharm-Lab（独立仓库，需 matplotlib-venn / pyvis）
 cd ../pharm-lab && python -m unittest discover -s tests   # 13 tests, skipped=2
@@ -108,6 +108,14 @@ OpenAI chat-completions 协议）。选择顺序：`YCG_LLM_PROVIDER` → 有密
 
 AI 仍只有提案权：注册表里没有 `execute` 权限，`describe_routes` 是唯一的只读工具，
 `propose_plan` 的结果必须经人工审核才能排队。
+
+### 模型归因（SHAP）
+`v3/explain.py` 用 `shap.PermutationExplainer` 解释**归档模型本身**：打分函数走
+`model.score_features` 的同一条树遍历，不重新训练；背景是训练集按 SMILES 排序后的等距抽样 40 个。
+`screen` 对候选清单前 3 名做归因，写 `tables/shap_contributions.csv` 与 `figures/screen-shap`（四格式），
+摘要记录方法、背景大小、seed、`max_evals` 与**加性残差**（实测 8.88e-16）。
+口径：SHAP 值只解释模型算术相对背景平均的推动量，不是因果证据；未安装 shap 时写
+`available: false` 并给出安装命令，不伪造解释。
 
 ### 化学信息学读数
 `v3/cheminformatics.py` 提供四项：Butina 聚类（距离阈值 0.4）、rdFMCS 公共子结构（带超时与覆盖度）、

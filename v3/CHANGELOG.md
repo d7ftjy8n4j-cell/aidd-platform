@@ -1,5 +1,48 @@
 # V3.0 P0 首轮
 
+## 模型归因（SHAP）· 第二十二轮（2026-12-02）
+
+§09 要求 SHAP 模型解释。此前 `v3/` 里没有 `import shap`，也没有任何归因产物——
+模型会给 0.98 分，但没人知道这 0.98 是被哪几个描述符推上去的。
+
+**依赖先验证再动手**：`shap 0.54.1` 有 `cp312-abi3` 轮子，`Requires-Dist` 里**没有 numba**，
+所以不需要降级 numpy 2.5.5（清华镜像在本机不可用，改用官方索引）。装后 `numpy/sklearn`
+版本未变，`requirements.txt` 钉到 `shap==0.54.1`，`THIRD_PARTY_NOTICES.md` 记 MIT 与出处。
+
+**`v3/explain.py`（新）**
+
+- 解释对象是**归档模型本身**：打分走 `model.score_features`，与 `predict` 共用同一条树遍历
+  （新增的 `score_features` 被 `predict` 复用，避免两条路径漂移）；
+- `shap.PermutationExplainer` + `maskers.Independent`，背景是训练分子按 SMILES 排序后的
+  等距抽样 40 个（确定性，不用随机种子抽）；
+- 每条结果给 `base_value`、逐特征 `shap`、`score`，并计算**加性残差**
+  `|base + Σshap − score|`，写进结果；
+- `max_evals` 不小于 `2×特征数+1`（shap 的硬要求，低于它会在库里抛错），实际值写进
+  `library.max_evals`；
+- 未安装 shap 时抛 `ExplainError`，`screen` 路线写 `available: false` 与安装命令，不伪造。
+
+**接线**：`screen` 对候选清单前 3 名做归因 → `tables/shap_contributions.csv`、
+`summary.model_explanations`、`figures/screen-shap`（四格式，横轴为平均 |SHAP|）。
+
+**实跑证据（HTTP + 真实 Worker，800 候选 / top 20 / 骨架配额）**
+
+```
+complete 复算通过   归档 37 成员
+method   shap.PermutationExplainer（背景 40 个训练分子等距抽样）
+library  shap 0.54.1 · seed 7 · max_evals 25
+max_additivity_residual 8.882e-16
+rank-1   score 0.985614  base 0.873025
+         HBA +0.0448 · RingCount +0.0203 · AromaticRings +0.0140 · MolMR +0.0138
+figures  screen-shap.{svg,pdf,tiff,png}
+```
+
+**测试**：新增 `test_explain.py` 10 项（同一模型、长度校验、加性、同种子确定性、背景声明、
+口径含「不是因果证据」、空输入/坏分子/缺库降级、表格覆盖全部特征）+ `test_screen.py`
+归因断言 1 项；全量 **538 passed / 3 skipped**（90.28 s）。
+
+**文档**：GAPS 的 SHAP 两行改为已具备、FEATURE_MATRIX 新增行、STATE 新增小节、
+ACCEPTANCE 测试数同步。
+
 ## 化学信息学读数 · 第二十一轮（2026-12-02）
 
 §09 要求药效团、Butina 聚类、最大公共子结构，§18 要求化学空间图。此前四个关键词在 `v3/`

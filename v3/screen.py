@@ -610,6 +610,40 @@ def analyze(state, csv, options, progress, encoded, captures=None):
             "available": False,
             "reason": f"实际打分分子只有 {len(scored)} 个，不足以做二维投影",
         }
+
+    # Why did the frozen model rank these first? Attribution of the model's own
+    # arithmetic against a training background, not a mechanism claim.
+    from v3 import explain as explainer
+
+    progress("对候选清单前几位做 SHAP 归因")
+    top_rows = shortlist.head(3)
+    try:
+        explanation = explainer.explain(
+            card,
+            [{"id": f"rank-{int(row.rank)}", "smiles": row.smiles} for row in top_rows.itertuples()],
+            membership[membership.split == "train"].smiles.tolist(),
+        )
+    except explainer.ExplainError as exc:
+        explanation = {"available": False, "reason": str(exc)}
+    if explanation.get("available") is False:
+        summary["model_explanations"] = explanation
+    else:
+        table["shap_contributions"] = pd.DataFrame(explainer.table_rows(explanation))
+        summary["model_explanations"] = {
+            "method": explanation["method"],
+            "library": explanation["library"],
+            "max_additivity_residual": explanation["max_additivity_residual"],
+            "note": explanation["note"],
+            "molecules": [
+                {
+                    "id": entry["id"],
+                    "score": entry["score"],
+                    "base_value": entry["base_value"],
+                    "top": entry["contributions"][:5],
+                }
+                for entry in explanation["explanations"]
+            ],
+        }
     for name, frame_ in table.items():
         outputs[f"tables/{name}.csv"] = frame_.to_csv(index=False, lineterminator="\n").encode()
     # The screening route trains its own model, so it publishes the same card pair
