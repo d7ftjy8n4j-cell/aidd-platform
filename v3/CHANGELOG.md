@@ -1,5 +1,34 @@
 # V3.0 P0 首轮
 
+## 收口后第一批 · 第八轮（2026-12-02）
+
+主线只剩 V3.0 后的第一轮修补：把刚做完的 `screen` 路线真正接到界面上，并修掉 CI
+里两处因收口而失效的断言。
+
+**`screen` 路线接入前端**（R-01）
+
+- 路线下拉补 `EGFR · 候选分子批量筛选`；示例问题补第 6 条「用仓库内真实 ChEMBL
+  候选库批量筛选 EGFR 候选分子，并按骨架配额排序」。
+- 新增 `ScreenSettings`：最大筛选数（100–10000）、候选清单条数（10–200）、
+  仅保留 Lipinski 通过、排序方式（分数 / 骨架配额），选项随 approve 提交。
+- 结果页显示筛选漏斗、候选清单前 20 条与多样性摘要（唯一骨架数、单骨架最大占比）。
+- `/api/projects/{key}/tasks/{task}/result` 新增 `screen` 预览表（flow / shortlist /
+  predictions）。
+
+**测试**（`v3/tests/test_hardening.py` 新增 5 项，共 129 passed）
+
+- `screen` 在 `/api/routes` 中可见且有输入说明；
+- `screen` 接受自己的选项并返回 201；
+- 越界参数被拒（API 层 422、store 层 ValueError）且**不入队**；
+- 混入其它路线的选项被拒；
+- **前端路线清单不得落后于后端**：解析 `main.tsx` 的 `names` 映射，与
+  `science.ROUTES` 对比，缺项即失败。
+
+**CI 修正**
+
+- 依赖审计断言 `len(direct) == 12` 在加入 `matplotlib` 后失效，改为 13；
+- 审计脚本把 `requirements.txt` 的注释行也算成依赖，改为跳过 `#` 开头行。
+
 ## 公平骨架排序轮 · 第七轮（2026-12-02）
 
 把 `screen` 的候选清单从「按分数截断」推进到「按骨架公平分配名额」。

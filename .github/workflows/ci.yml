@@ -43,7 +43,8 @@ jobs:
           import json
           from pathlib import Path
           normalize = lambda s: s.strip().lower().replace("_","-")
-          direct = {normalize(line.split("==")[0]) for line in Path("v3/requirements.txt").read_text().splitlines() if line.strip()}
+          direct = {normalize(line.split("==")[0]) for line in Path("v3/requirements.txt").read_text().splitlines()
+                    if line.strip() and not line.lstrip().startswith("#")}
           records = {}
           for d in distributions():
               m = d.metadata
@@ -55,7 +56,8 @@ jobs:
               records[name] = dict(version=d.version, direct=name in direct, expression=m.get("License-Expression"),
                                    license=m.get("License"), classifiers=classifiers, notices=notices)
           Path(".ci/audit/licenses.json").write_text(json.dumps(records, indent=2))
-          assert len(direct) == 12 and direct <= records.keys()
+          # 13 direct dependencies: the original 12 plus matplotlib for figure export.
+          assert len(direct) == 13 and direct <= records.keys()
           for name, item in records.items():
               if not any(item[k] for k in ("expression","license","classifiers","notices")):
                   raise ValueError("Missing license evidence: " + name)

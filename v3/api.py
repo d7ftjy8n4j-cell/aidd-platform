@@ -242,6 +242,13 @@ def result(key: str, task: str):
             else None,
             "ranking": preview_table(z, "tables/ranking.csv"),
             "terms": preview_table(z, "tables/enrichment.csv", by_collection=True),
+            "screen": {
+                "flow": preview_table(z, "tables/screen_flow.csv"),
+                "shortlist": preview_table(z, "tables/screen_shortlist.csv", limit=50),
+                "predictions": preview_table(z, "tables/screen_predictions.csv", limit=50),
+            }
+            if "tables/screen_shortlist.csv" in z.namelist()
+            else None,
             "sources": json.loads(z.read("source-index.json")),
         }
 

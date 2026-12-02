@@ -8,7 +8,7 @@
 
 | 项 | 实测 |
 |---|---|
-| V3 测试 | **124 passed** |
+| V3 测试 | **129 passed** |
 | Legacy 回归 | **76**（收口前最后实测；Streamlit 平台已移出主线，见标签 `legacy-v2-final`） |
 | Pharm 回归 | **13 tests OK**（含联网开关，116.67 s） |
 | 压力/容量 | `v3/tests/stress_probe.py` 5 组 10 断言全通过 |

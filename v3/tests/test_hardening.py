@@ -7,6 +7,7 @@ rejected with an explicit status, never silently accepted.
 """
 
 import json
+import re
 from io import BytesIO
 from zipfile import ZipFile
 
@@ -164,6 +165,83 @@ def test_out_of_range_ppi_threshold_is_refused(api):
         r = api.post(f"/api/projects/{key}/approve", headers=LOCAL,
                      json={"reviewer": "验收", "plan": net, "options": {"ppi_min": bad}})
         assert r.status_code == 422, bad
+
+
+# ------------------------------------------------------- screen route options
+
+
+SCREEN_PLAN = {"route": "screen", "rationale": "对仓库内真实候选库做批量筛选"}
+
+
+def test_screen_route_is_listed_and_reachable(api):
+    """The screening route must be visible in the route list, not API-only."""
+    routes = api.get("/api/routes").json()
+    assert "screen" in routes
+    assert routes["screen"], "screen route must document its inputs"
+
+
+def test_screen_accepts_its_options(api):
+    key = make_project(api)
+    r = api.post(f"/api/projects/{key}/approve", headers=LOCAL,
+                 json={"reviewer": "验收", "plan": SCREEN_PLAN,
+                       "options": {"max_screen": 500, "top_k": 20,
+                                   "ro5_only": True, "ranking": "scaffold"}})
+    assert r.status_code == 201, r.text
+
+
+def test_screen_rejects_out_of_range_bounds(api):
+    """Bounds are refused before any task is queued.
+
+    The API's `Options` model carries the numeric constraints, so an
+    out-of-range value is rejected by field validation (422). The store keeps
+    its own check as a second line of defence for direct callers; both are
+    asserted below so neither layer can regress unnoticed.
+    """
+    key = make_project(api)
+    for bad in ({"top_k": 9}, {"top_k": 201}, {"max_screen": 99},
+                {"max_screen": 10_001}, {"ranking": "alphabetic"},
+                {"ro5_only": "yes"}):
+        r = api.post(f"/api/projects/{key}/approve", headers=LOCAL,
+                     json={"reviewer": "验收", "plan": SCREEN_PLAN, "options": bad})
+        assert r.status_code == 422, bad
+
+    # Store-level guard: same values refused when the API layer is bypassed.
+    from v3 import store
+
+    for bad in ({"top_k": 9}, {"top_k": 201}, {"max_screen": 99},
+                {"max_screen": 10_001}, {"ranking": "alphabetic"},
+                {"ro5_only": "yes"}):
+        with pytest.raises(ValueError):
+            store.submit(key, dict(SCREEN_PLAN), "验收", bad)
+
+    # Nothing may be queued by a rejected approval.
+    with store.db() as c:
+        queued = c.execute(
+            "SELECT COUNT(*) FROM tasks WHERE project=?", (key,)
+        ).fetchone()[0]
+    assert queued == 0
+
+
+def test_screen_rejects_foreign_options(api):
+    key = make_project(api)
+    r = api.post(f"/api/projects/{key}/approve", headers=LOCAL,
+                 json={"reviewer": "验收", "plan": SCREEN_PLAN,
+                       "options": {"ppi_min": 700}})
+    assert r.status_code == 409
+
+
+def test_frontend_exposes_every_route():
+    """The UI route list must not lag the backend route list."""
+    from pathlib import Path
+
+    from v3.science import ROUTES
+
+    src = (Path(__file__).resolve().parents[1] / "frontend" / "src" / "main.tsx").read_text(
+        encoding="utf-8"
+    )
+    listed = set(re.findall(r"([a-z_]+):'", src.split("const names")[1].split("}")[0]))
+    missing = {r for r in ROUTES if r not in listed and r != "unsupported"}
+    assert not missing, f"routes not selectable in the UI: {sorted(missing)}"
 
 
 # ---------------------------------------------------- P0-21 archive capacity

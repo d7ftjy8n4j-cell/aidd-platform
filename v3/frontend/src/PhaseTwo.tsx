@@ -1,6 +1,6 @@
 import React from 'react'
 export type Structure = {snapshot:string,hashes:Record<string,string>,pdb:string,chain:string,uniprot:string,cid:number,reference:string,center:number[],size:number[],seed:number}
-export type Settings = {ppi_min?:number,background?:string,structure_snapshot?:string}
+export type Settings = {ppi_min?:number,background?:string,structure_snapshot?:string,max_screen?:number,top_k?:number,ro5_only?:boolean,ranking?:string}
 
 export function NetworkSettings({score,background,onScore,onBackground}:{score:number,background:string,onScore:(v:number)=>void,onBackground:(v:string)=>void}){
   return <fieldset><legend>网络与富集参数</legend>
@@ -13,6 +13,18 @@ export function StructureReview({info,confirmed,onConfirm,load,busy}:{info:Struc
     {info&&<><p>人类 DAPK1 · {info.uniprot} · {info.pdb} 链 {info.chain}<br/>配体 CID {info.cid} · 共晶口袋 {info.reference}<br/>盒中心（Å） {info.center.join(', ')} · 边长（Å） {info.size.join(' × ')} · 种子 {info.seed}</p>
     <details><summary>本次结构文件摘要</summary>{Object.entries(info.hashes).map(([k,v])=><p key={k}><b>{k}</b><br/><code>{v}</code></p>)}</details>
     <label><input type="checkbox" checked={confirmed} onChange={e=>onConfirm(e.target.checked)}/> 我已核对受体、配体、参考口袋与搜索盒</label></>}
+  </fieldset>
+}
+export function ScreenSettings({maxScreen,topK,ro5Only,ranking,onMaxScreen,onTopK,onRo5Only,onRanking}:{maxScreen:number,topK:number,ro5Only:boolean,ranking:string,onMaxScreen:(v:number)=>void,onTopK:(v:number)=>void,onRo5Only:(v:boolean)=>void,onRanking:(v:string)=>void}){
+  return <fieldset><legend>筛选参数</legend>
+    <label>最大筛选数（100–10000）<input type="number" min={100} max={10000} step={100} value={maxScreen} onChange={e=>onMaxScreen(Number(e.target.value))}/></label>
+    <label>候选清单条数（10–200）<input type="number" min={10} max={200} step={1} value={topK} onChange={e=>onTopK(Number(e.target.value))}/></label>
+    <label>仅保留 Lipinski 通过<input type="checkbox" checked={ro5Only} onChange={e=>onRo5Only(e.target.checked)}/></label>
+    <label>排序方式<select aria-label="排序方式" value={ranking} onChange={e=>onRanking(e.target.value)}>
+      <option value="score">按分数降序</option>
+      <option value="scaffold">按骨架配额（多样性优先）</option>
+    </select></label>
+    <p><small>骨架配额模式下每个骨架先保底 1 个名额，其余按 n^0.5 加权；报告会给出相对纯分数排序的平均分代价。</small></p>
   </fieldset>
 }
 export function DataTable({title,rows,columns}:{title:string,rows:Record<string,unknown>[],columns:[string,string][]}){

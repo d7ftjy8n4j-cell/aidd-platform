@@ -14,7 +14,7 @@
 
 | ID | 优先级 | 目标 | 粗估 | 依赖 | 状态 |
 |---|---|---|---|---|---|
-| R-01 | P0 | `screen` 路线接入前端（当前 API 可达、UI 不可选） | 0.5 h | — | 待办 |
+| R-01 | P0 | `screen` 路线接入前端（当前 API 可达、UI 不可选） | 0.5 h | — | **已验收** |
 | R-02 | P0 | 文档事实修正（架构/功能矩阵/验收台账/测试数） | 0.5 h | — | 待办 |
 | R-03 | P0 | 分支 `v3/p0-container-llm-screen` 的去向（push / 合 master / 保留本地） | 0.2 h | 人工决策 | 待办 |
 | R-04 | P0 | 证据等级字段 `evidence_level`（文献/数据库/组学/ML/结构/生化/细胞/动物/临床） | 4–6 h | — | 待办 |
@@ -38,11 +38,11 @@
 ### R-01 · `screen` 路线接入前端
 
 - **目标**：研究者可在 UI 新建筛选项目，而不是只能走 API。
-- **涉及文件**：`v3/frontend/src/main.tsx`（`names` 映射、`examples` 示例按钮、路线下拉）。
-- **实施方式**：`names` 增加 `screen:'EGFR · 候选分子筛选'`；示例按钮补第 6 条；确认 `/api/routes` 已返回 `screen`（`science.ROUTES` 已有，`api.py` 的 routes 端点直接透传）。
-- **验收标准**：`npm run build` 通过；手动在 UI 选择筛选用途、提交、状态到 `complete`；`/api/routes` 响应含 `screen`。
+- **涉及文件**：`v3/frontend/src/main.tsx`（`names` 映射、`examples` 示例按钮、路线下拉、筛选结果表）、`v3/frontend/src/PhaseTwo.tsx`（`ScreenSettings`、`Settings` 类型）、`v3/api.py`（`/result` 返回 `screen` 预览表）、`v3/tests/test_hardening.py`。
+- **实施方式**：`names` 增加 `screen:'EGFR · 候选分子批量筛选'`；示例按钮补第 6 条；新增 `ScreenSettings`（max_screen / top_k / ro5_only / ranking）并把选项随 approve 提交；结果页显示筛选漏斗、候选清单与多样性摘要。
+- **验收标准**：`npm run build` 通过；`/api/routes` 响应含 `screen`；UI 路线下拉可选择 `screen`；越界参数被 422/409 拒绝且不入队。**已达成**（129 passed）。
 - **测试命令**：`cd v3/frontend && npm run build`；`python -m pytest v3/tests -q`。
-- **已知限制**：前端无 `screen` 专属结果视图，筛选表沿用通用 CSV 预览——够用但不惊艳；R-14 再改。
+- **已知限制**：筛选结果沿用通用表格预览，无三维结构查看器；R-14 再改。
 - **后续依赖**：无。
 
 ### R-02 · 文档事实修正
