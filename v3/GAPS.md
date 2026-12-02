@@ -31,7 +31,7 @@
 | GNN 图神经网络（靶点专属训练） | **未开始** | `grep -ril GraphConv v3/*.py` 为空；只有 `utils/teach_lab.py`（V1/V2 教学模块，未接入 V3 路线） |
 | PAINS / Brenk 结构警报 | **已具备（本轮）** | `v3/alerts.py`：RDKit 内置 PAINS 480 条 + BRENK 105 条；`screen` 路线为每个候选加 `alerts`/`alert_count` 列，summary 记 `structural_alerts`，报告写出命中数与「不是结论」的口径；实跑 800 候选：命中 739、干净 61、无法解析 0 |
 | SHAP 模型解释 | **已具备（本轮）** | `v3/explain.py`：`shap.PermutationExplainer` 解释归档森林（与 `score_features` 同一条遍历，不是重新训练），背景为训练集确定性等距抽样 40 个；`screen` 对前 3 名做归因，写 `tables/shap_contributions.csv` 与 `figures/screen-shap`。实测加性残差 **8.88e-16**，`max_evals=25`、seed 7。口径写明「不是因果证据」 |
-| 模型不确定性、适用域之外的报告 | 部分 | 适用域已有（`screen` 路线 `in_domain`）；不确定性区间未实现 |
+| 模型不确定性 | **已具备（有限口径，本轮）** | `model.vote_stats`：64 棵树叶子概率的 std / 5–95 分位 / 极值，写入 `tables/screen_uncertainty.csv` 与 `summary.model_uncertainty`（含阈值 0.05 与命中数）。**口径明确**：这是集成内部分歧，不是置信区间、也未校准。实测 20 个候选最大分歧 0.0265（阈值 0.05，命中 0）。真正的抽样不确定度与共形预测仍未做 |
 | 药效团、Butina 聚类、最大公共子结构 | **已具备（本轮）** | `v3/cheminformatics.py`：Butina 聚类（Morgan r=2/2048，距离阈值 0.4）、rdFMCS 公共子结构（元素+键序、仅完整环、带超时）、RDKit BaseFeatures 药效团家族计数；`screen` 路线实跑 20 个候选 → 9 个簇（最大簇 6、占 30%）、MCS 6 原子覆盖 20/20、特征计数入 `summary.cheminformatics`，明细入 `tables/shortlist_clusters.csv` |
 | UMAP | **未开始** | 无 umap-learn 依赖；化学空间投影用 PCA，并在表与摘要里写明「不是 UMAP / t-SNE」 |
 | LSTM 分子生成 | **未开始** | `grep -ri LSTM v3/*.py` 为空 |

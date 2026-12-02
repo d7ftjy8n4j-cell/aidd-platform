@@ -19,6 +19,45 @@ from sklearn import __version__ as sklearn_version
 from utils.teach_lab import DESCRIPTOR_NAMES, clean_activity_data, compute_descriptors
 
 
+def vote_stats(card: dict, smiles: str) -> dict:
+    """Spread of the 64 tree votes for one molecule.
+
+    This is the forest's internal disagreement, not a confidence interval: the
+    trees were trained on bootstrap resamples of one snapshot, so a narrow spread
+    means the ensemble agrees with itself, not that the prediction is right. The
+    field names and the note say so; nothing here is calibrated.
+    """
+    feats = compute_descriptors(smiles)
+    if not feats or not all(math.isfinite(v) for v in feats.values()):
+        raise ValueError("预测分子无有效结构")
+    x = np.asarray([feats[n] for n in card["features"]], dtype=np.float32)
+    votes = []
+    for tree in card["trees"]:
+        node = 0
+        while tree["left"][node] != -1:
+            child = (
+                "left"
+                if x[tree["feature"][node]].item() <= tree["threshold"][node]
+                else "right"
+            )
+            node = tree[child][node]
+        votes.append(float(tree["p1"][node]))
+    values = np.asarray(votes, dtype=float)
+    return {
+        "mean": float(values.mean()),
+        "std": float(values.std()),
+        "p05": float(np.percentile(values, 5)),
+        "p95": float(np.percentile(values, 95)),
+        "min": float(values.min()),
+        "max": float(values.max()),
+        "n_trees": int(values.size),
+        "interpretation": (
+            "森林内部 64 棵树的分歧，不是抽样置信区间，也未校准："
+            "分歧小只说明这组树彼此一致。"
+        ),
+    }
+
+
 def score_features(card: dict, values) -> float:
     """Score one already-computed descriptor vector with the archived forest.
 

@@ -375,3 +375,18 @@ def test_the_archive_carries_the_model_attribution(screened):
     assert "tables/shap_contributions.csv" in outs
     assert explanation["molecules"][0]["top"]
     assert "不是因果证据" in explanation["note"]
+
+
+def test_the_archive_reports_ensemble_spread(screened):
+    """Spread is measured per shortlisted molecule and labelled as disagreement."""
+    outs, summary = screened["outs"], screened["summary"]
+    block = summary["model_uncertainty"]
+    assert block.get("available") is not False, block
+    assert block["n_trees"] == 64
+    assert block["n_measured"] >= 1
+    assert "tables/screen_uncertainty.csv" in outs
+    frame = pd.read_csv(BytesIO(outs["tables/screen_uncertainty.csv"]))
+    assert {"vote_std", "vote_p05", "vote_p95", "n_trees"} <= set(frame.columns)
+    assert (frame["vote_std"] >= 0).all()
+    assert (frame["vote_p05"] <= frame["vote_p95"]).all()
+    assert "不是抽样置信区间" in block["note"]

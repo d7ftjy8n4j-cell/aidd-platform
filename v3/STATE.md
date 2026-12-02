@@ -80,7 +80,7 @@ docker compose up --build              # api + worker，共享 studio-data 卷
 
 ```bash
 # V3（需要 conda ycg-v3 与 v3.bootstrap）
-python -m pytest v3/tests -q                       # 547 passed, 3 skipped
+python -m pytest v3/tests -q                       # 552 passed, 3 skipped
 
 # Pharm-Lab（独立仓库，需 matplotlib-venn / pyvis）
 cd ../pharm-lab && python -m unittest discover -s tests   # 13 tests, skipped=2
@@ -118,6 +118,13 @@ OpenAI chat-completions 协议）。选择顺序：`YCG_LLM_PROVIDER` → 有密
 
 AI 仍只有提案权：注册表里没有 `execute` 权限，`describe_routes` 是唯一的只读工具，
 `propose_plan` 的结果必须经人工审核才能排队。
+
+### 森林内分歧
+`model.vote_stats` 给出 64 棵树叶子概率的均值、std、5–95 分位与极值；`screen` 为候选清单
+逐条写 `tables/screen_uncertainty.csv`，摘要记阈值（0.05）、实测数、命中数与最大分歧分子。
+**口径**：这是集成内部的分歧，不是抽样置信区间，也未校准；分歧小只说明这组树彼此一致。
+实测 800 候选 / 20 个候选清单时最大分歧 0.0265 —— 本身就说明在这批数据上「分歧」区分度有限，
+这一点写在摘要的 note 里，而不是拿来当筛选依据。
 
 ### 模型归因（SHAP）
 `v3/explain.py` 用 `shap.PermutationExplainer` 解释**归档模型本身**：打分函数走

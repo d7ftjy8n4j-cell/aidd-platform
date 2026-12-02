@@ -129,6 +129,9 @@ function App(){
           <DataTable title={String(m.id)} rows={(m.top||[]) as Record<string,unknown>[]} columns={[["feature","特征"],["value","取值"],["shap","SHAP"]]}/>
         </div>)}
         <p><small>{String((result.summary as Record<string,any>).model_explanations.note)}</small></p></>}
+      {(result.summary as Record<string,any>).model_uncertainty&&((result.summary as Record<string,any>).model_uncertainty.available!==false)&&<><h3>森林内分歧</h3>
+        <p><small>{String((result.summary as Record<string,any>).model_uncertainty.n_trees)} 棵树　实测 {String((result.summary as Record<string,any>).model_uncertainty.n_measured)} 个候选　最大分歧 {String((result.summary as Record<string,any>).model_uncertainty.highest_spread_std)}（阈值 {String((result.summary as Record<string,any>).model_uncertainty.flag_threshold_std)}，超出 {String((result.summary as Record<string,any>).model_uncertainty.n_flagged)} 个）</small></p>
+        <p><small>{String((result.summary as Record<string,any>).model_uncertainty.note)}</small></p></>}
       {result.handoff&&<><h3>待审核的实验问题</h3><p>{result.handoff.question}</p><ul>{result.handoff.review_items.map(s=><li key={s}>{s}</li>)}</ul></>}
       <details><summary>来源与 SHA-256（{Object.keys(result.sources).length}）</summary>{Object.entries(result.sources).map(([n,s])=><p key={n}><b>{n}</b><small>{s.url}</small><code>{s.sha256}</code></p>)}</details></section>}
     {result&&selected&&<Feedback key={project.id+'/'+selected} path={path+'/tasks/'+selected+'/feedback'} api={api}/>}

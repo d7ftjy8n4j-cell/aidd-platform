@@ -49,6 +49,9 @@ def _activity_meta():
 FP_RADIUS = 2
 FP_BITS = 2048
 DOMAIN_TANIMOTO = 0.4
+#: Vote spread above this is reported as high disagreement between the 64 trees.
+#: It is a reporting flag, not a decision rule.
+SPREAD_FLAG = 0.05
 ACTIVE_PIC50 = 6.0
 RO5 = {"MW": 500.0, "HBA": 10, "HBD": 5, "LogP": 5.0}
 TPSA_LIMIT = 140.0
@@ -643,6 +646,51 @@ def analyze(state, csv, options, progress, encoded, captures=None):
                 }
                 for entry in explanation["explanations"]
             ],
+        }
+    # How much do the 64 trees disagree about each shortlisted molecule? A new
+    # table keeps this out of the archived prediction table, so older archives
+    # keep replaying byte-for-byte.
+    progress("统计候选清单的森林内分歧")
+    from v3.model import vote_stats
+
+    spread_rows = []
+    for row in shortlist.itertuples():
+        try:
+            stats = vote_stats(card, row.smiles)
+        except ValueError:
+            continue
+        spread_rows.append({
+            "rank": int(row.rank),
+            "smiles": row.smiles,
+            "score": round(stats["mean"], 6),
+            "vote_std": round(stats["std"], 6),
+            "vote_p05": round(stats["p05"], 6),
+            "vote_p95": round(stats["p95"], 6),
+            "n_trees": stats["n_trees"],
+            "max_train_tanimoto": getattr(row, "max_train_tanimoto", None),
+            "in_domain": bool(getattr(row, "in_domain", False)),
+        })
+    if spread_rows:
+        table["screen_uncertainty"] = pd.DataFrame(spread_rows)
+        flagged = [r for r in spread_rows if r["vote_std"] >= SPREAD_FLAG]
+        summary["model_uncertainty"] = {
+            "method": "森林内 64 棵树叶子概率的离散度",
+            "n_trees": spread_rows[0]["n_trees"],
+            "flag_threshold_std": SPREAD_FLAG,
+            "n_measured": len(spread_rows),
+            "n_flagged": len(flagged),
+            "highest_spread": max(spread_rows, key=lambda r: r["vote_std"])["smiles"],
+            "highest_spread_std": round(max(r["vote_std"] for r in spread_rows), 6),
+            "note": (
+                "这是集成内部的分歧，不是抽样置信区间，也未校准；"
+                "分歧小只说明这组树彼此一致，不说明预测正确。"
+                "绝对分数仍未校准，请勿把它当概率使用。"
+            ),
+        }
+    else:
+        summary["model_uncertainty"] = {
+            "available": False,
+            "reason": "候选清单没有可解析分子，未统计分歧",
         }
     for name, frame_ in table.items():
         outputs[f"tables/{name}.csv"] = frame_.to_csv(index=False, lineterminator="\n").encode()
