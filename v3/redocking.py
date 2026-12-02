@@ -6,7 +6,6 @@ import json
 from zipfile import ZipFile
 import numpy as np
 from rdkit import Chem
-from lab import vina_worker
 
 FILES = {
     "receptor.pdb": "https://files.rcsb.org/download/5AUW.pdb",
@@ -15,6 +14,11 @@ FILES = {
     "entity.json": "https://data.rcsb.org/rest/v1/core/polymer_entity/5AUW/1",
 }
 KEY = "REFJWTPEDVJJIY-UHFFFAOYSA-N"
+
+#: Per-file ceiling for the structures this route accepts. It matches the
+#: docking engine limit; keeping it local means `preview` does not depend on
+#: the vendored worker being importable at that moment.
+MAX_STRUCTURE_BYTES = 8 * 1024 * 1024
 
 
 def molecules(sources):
@@ -38,7 +42,7 @@ def preview(sources):
     for name, url in FILES.items():
         raw, meta = sources[name]
         if (
-            len(raw) > vina_worker.MAX_BYTES
+            len(raw) > MAX_STRUCTURE_BYTES
             or meta["url"] != url
             or sha256(raw).hexdigest() != meta["sha256"]
         ):
@@ -151,6 +155,8 @@ def pose_rows(sources, prepared, poses):
     for block in poses.split("ENDMDL"):
         if not block.strip():
             continue
+        from lab import vina_worker
+
         score = vina_worker.read_poses(block)[0][0]
         xyz = heavy_atoms(block)
         if xyz.keys() != atoms.keys() or any(
@@ -174,14 +180,53 @@ def pose_rows(sources, prepared, poses):
     return rows
 
 
-def calculate(sources, snapshot, progress, encoded, captures=None):
+def calculate(sources, options, progress, encoded, captures=None):
+    """Reference redocking with a chosen engine and an optional PLIP check.
+
+    `options` is the approved option mapping. A bare snapshot string is still
+    accepted so an existing caller (and an older archive's replay record) keeps
+    working; it selects the default engine.
+    """
+    from tempfile import TemporaryDirectory
+
+    from v3 import docking
+
+    if isinstance(options, str):
+        options = {"structure_snapshot": options}
+    options = dict(options or {})
+    engine = options.get("engine") or "vina"
+    if engine not in docking.ENGINES:
+        raise ValueError(f"未支持的对接引擎：{engine!r}")
+    installed = docking.available_engines()
+    if engine not in installed:
+        raise ValueError(
+            f"服务器未安装对接引擎 {engine}（已安装：{', '.join(sorted(installed)) or '无'}）。"
+            "平台不会换用其他引擎冒充该引擎的结果。"
+        )
+
     params = preview(sources)
-    if params["snapshot"] != snapshot:
+    if params["snapshot"] != options.get("structure_snapshot"):
         raise ValueError("对接输入与审核快照不一致")
-    progress("运行 Open Babel 制备与单 CPU AutoDock Vina")
-    result = vina_worker.run(
-        sources["receptor.pdb"][0], sources["ligand.sdf"][0], "pdb", "sdf", params
-    )
+    progress(f"运行 Open Babel 制备与单 CPU 对接（{engine}）")
+    if engine == "vina":
+        from lab import vina_worker
+
+        result = vina_worker.run(
+            sources["receptor.pdb"][0], sources["ligand.sdf"][0], "pdb", "sdf", params
+        )
+    else:
+        result = docking.dock(
+            sources["receptor.pdb"][0],
+            sources["ligand.sdf"][0],
+            {
+                "center": list(params["center"]),
+                "size": list(params["size"]),
+                "seed": int(params["seed"]),
+            },
+            engine=engine,
+            receptor_format="pdb",
+            ligand_format="sdf",
+        )
     with ZipFile(BytesIO(result["archive"])) as z:
         out = {
             "docking/" + n: z.read(n)
@@ -200,18 +245,58 @@ def calculate(sources, snapshot, progress, encoded, captures=None):
         **params,
         "route": "redock",
         "poses": rows,
-        "vina": result["info"]["vina_version"],
-        "openbabel": result["info"]["openbabel_version"],
+        "engine": engine,
+        "engine_version": (
+            result["info"]["vina_version"]
+            if engine == "vina"
+            else result["record"].get("engine_version", "")
+        ),
+        "engines_installed": sorted(installed),
+        "vina": (
+            result["info"]["vina_version"] if engine == "vina" else None
+        ),
+        "openbabel": (
+            result["info"]["openbabel_version"] if engine == "vina" else None
+        ),
         "exhaustiveness": 8,
         "cpu": 1,
         "rmsd_method": "same receptor frame; heavy atoms; minimum over full graph isomorphisms; no superposition",
     }
+    # PLIP is offered as a control: the co-crystal ligand's own interactions are
+    # the reference a docked pose is judged against. When PLIP is absent the
+    # result says so and names the fallback rather than inventing a contact map.
+    if options.get("plip"):
+        progress("用 PLIP 分析共晶配体与受体的相互作用（对照）")
+        reference_mol = molecules(sources)[1]
+        ligand_pdb = Chem.MolToPDBBlock(reference_mol).encode()
+        with TemporaryDirectory(prefix="ycg-plip-") as folder:
+            summary["interactions"] = docking.plip_interactions(
+                sources["receptor.pdb"][0], ligand_pdb, folder
+            )
     out["summary.json"] = encoded(summary)
+    engine_note = "、".join(sorted(installed)) or "无"
+    plip_note = ""
+    if options.get("plip"):
+        block = summary["interactions"]
+        if block["available"]:
+            plip_note = (
+                f"\n\nPLIP 对照：共晶配体获得 "
+                f"{len(block['interactions'])} 条相互作用记录。"
+            )
+        else:
+            plip_note = (
+                f"\n\nPLIP 对照：未获得（{block['reason']}）；{block['fallback']}"
+            )
     out["report.md"] = (
-        f"# 人类 DAPK1 · 槲皮素参考重对接\n\n5AUW 链 A 的 QUE A 400 定义口袋。共返回 {len(rows)} 个姿势。"
-        f"评分最优姿势与晶体构象的重原子 RMSD 为 {rows[0]['crystal_rmsd_A']:.4f} Å；所有姿势中最低为 {min(r['crystal_rmsd_A'] for r in rows):.4f} Å。"
-        "\n\n在受体坐标系中计算，全分子图等价映射取最小值。Vina 分数仅描述本次搜索。Open Babel 按 pH 7.4 及 Gasteiger 电荷简化制备，"
+        f"# 人类 DAPK1 · 槲皮素参考重对接\n\n"
+        f"5AUW 链 A 的 QUE A 400 定义口袋。共返回 {len(rows)} 个姿势。"
+        f"评分最优姿势与晶体构象的重原子 RMSD 为 {rows[0]['crystal_rmsd_A']:.4f} Å；"
+        f"所有姿势中最低为 {min(r['crystal_rmsd_A'] for r in rows):.4f} Å。\n\n"
+        "在受体坐标系中计算，全分子图等价映射取最小值。Vina 分数仅描述本次搜索。"
+        "Open Babel 按 pH 7.4 及 Gasteiger 电荷简化制备，"
         "受体仅保留链 A 的蛋白 ATOM 坐标。单个共晶案例不能验证其他受体或配体上的准确性。"
+        f"\n\n本次引擎：{engine}（已安装：{engine_note}）。"
+        + plip_note
     ).encode()
     from v3 import handoff as ho
 

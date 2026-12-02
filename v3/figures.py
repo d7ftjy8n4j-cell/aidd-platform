@@ -85,6 +85,11 @@ def _emit(fig, stem):
     return out
 
 
+def emit(fig, stem):
+    """Public name for the shared renderer (SVG/PDF/TIFF/PNG, clock-free)."""
+    return _emit(fig, stem)
+
+
 def _read(outputs, name):
     raw = outputs.get(name)
     if raw is None:

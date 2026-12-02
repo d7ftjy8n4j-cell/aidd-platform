@@ -1,12 +1,32 @@
-"""A single tool permission: propose a reviewable plan, with no execution authority."""
+"""A model may propose a reviewable plan, and may look at what the platform offers.
+
+Nothing else. The proposal is a *decision for a human*, not an execution: the
+plan goes to a reviewer, and only an approved plan can queue a task. The one
+read-only tool (`describe_routes`) exists so the model can see the routes this
+platform can actually run instead of guessing at them.
+
+The loop is bounded. A model that keeps asking for reads instead of deciding is
+stopped after `MAX_TOOL_ROUNDS` and reported as a failure — not retried until
+something falls out.
+"""
 
 import json
-import os
-from typing import Literal
 from datetime import datetime, timezone
+from typing import Literal
 
 import requests
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from v3 import providers, toolregistry
+
+# Kept as module constants so an existing caller or test that imports them keeps
+# working; the values live in `providers`.
+DEFAULT_MAX_TOKENS = providers.DEFAULT_MAX_TOKENS
+MIN_MAX_TOKENS = providers.MIN_MAX_TOKENS
+MAX_MAX_TOKENS = providers.MAX_MAX_TOKENS
+
+#: How many model turns may be spent on read-only tools before a decision.
+MAX_TOOL_ROUNDS = 3
 
 
 class Hypothesis(BaseModel):
@@ -14,8 +34,8 @@ class Hypothesis(BaseModel):
 
     `supporting` and `contradicting` name evidence *files* in the project's
     archive, not conclusions. A hypothesis with neither is not a hypothesis the
-    platform can hand on; `insufficient_evidence` says so explicitly instead
-    of leaving the reviewer to guess.
+    platform can hand on; `insufficient_evidence` says so explicitly instead of
+    leaving the reviewer to guess.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -31,7 +51,7 @@ class Plan(BaseModel):
     model_config = ConfigDict(extra="forbid")
     route: Literal[
         "herb_disease", "target", "egfr_rf", "screen", "egfr_external",
-        "network", "redock", "literature", "omics", "unsupported",
+        "network", "redock", "literature", "omics", "md", "unsupported",
     ]
     rationale: str = Field(min_length=1, max_length=600)
     #: Competing hypotheses the plan intends to discriminate between. A plan
@@ -41,88 +61,119 @@ class Plan(BaseModel):
     discrimination: str = Field(default="", max_length=600)
 
 
-# A reasoning model spends completion budget on its private reasoning before it
-# emits the tool call. With the old fixed 240 the call was silently truncated
-# (finish_reason="length", no tool_calls) and surfaced as an opaque KeyError.
-# Non-reasoning models stop early anyway, so a larger ceiling costs nothing.
-DEFAULT_MAX_TOKENS = 1600
-MIN_MAX_TOKENS = 64
-MAX_MAX_TOKENS = 32_000
-
-
 def max_tokens() -> int:
     """Completion budget, overridable via YCG_LLM_MAX_TOKENS."""
-    raw = os.getenv("YCG_LLM_MAX_TOKENS")
-    if raw is None or not raw.strip():
-        return DEFAULT_MAX_TOKENS
+    return providers.max_tokens()
+
+
+INSTRUCTION = (
+    "Select a route using propose_plan. If you are unsure which routes exist, "
+    "call describe_routes first; it is read-only and returns the routes this "
+    "platform can actually execute. "
+    "For licorice (甘草) plus type 2 diabetes (糖尿病) choose herb_disease. "
+    "For the archived human EGFR reference compound alone choose target. "
+    "For independent-assay EGFR validation, calibration or applicability domain choose egfr_external. "
+    "For training or internal scaffold validation choose egfr_rf. "
+    "For screening a compound collection / ranking candidates / shortlisting molecules against EGFR choose screen. "
+    "For searching published literature and checking PMIDs choose literature. "
+    "For an uploaded expression matrix choose omics. "
+    "For a short molecular dynamics run on uploaded structures choose md. "
+    "Choose network for licorice and type 2 diabetes STRING or enrichment; "
+    "choose redock only for DAPK1 5AUW quercetin redocking. Otherwise choose unsupported. "
+    "Write a short reason. Only propose the plan; you cannot run anything."
+)
+
+
+def _name_of(call: dict) -> str:
+    return ((call or {}).get("function") or {}).get("name") or ""
+
+
+def propose(question: str, transport=None, provider=None) -> dict:
+    """Ask the model for a plan, executing only read-only tools on the way.
+
+    Returns the validated plan plus what it cost: provider, model, usage, the
+    ledger entry, and a log of any read-only tool that was executed.
+    """
     try:
-        value = int(raw)
-    except ValueError:
-        return DEFAULT_MAX_TOKENS
-    if not MIN_MAX_TOKENS <= value <= MAX_MAX_TOKENS:
-        return DEFAULT_MAX_TOKENS
-    return value
-
-
-def propose(question: str) -> dict:
-    url = os.getenv("YCG_LLM_BASE_URL", "http://127.0.0.1:18081/v1").rstrip("/")
-    token = os.getenv("YCG_LLM_API_KEY")
-    model = os.getenv("YCG_LLM_MODEL", "local")
-    schema = Plan.model_json_schema()
-    tool = {
-        "name": "propose_plan",
-        "description": "Select a supported study or abstain. No task can run until reviewed.",
-        "parameters": schema,
-    }
-    instruction = (
-        "Select a route using propose_plan. For licorice (甘草) plus type 2 diabetes (糖尿病) choose herb_disease. "
-        "For the archived human EGFR reference compound alone choose target. For independent-assay EGFR validation, calibration or applicability domain choose egfr_external. For training or internal scaffold validation choose egfr_rf. "
-        "For screening a compound collection / ranking candidates / shortlisting molecules against EGFR choose screen. "
-        "For searching published literature and checking PMIDs choose literature. "
-        "Choose network for licorice and type 2 diabetes STRING or enrichment; choose redock only for DAPK1 5AUW quercetin redocking. Otherwise choose unsupported. "
-        "Write a short reason. Only propose the plan."
-    )
-    body = {
-        "model": model,
-        "tools": [{"type": "function", "function": tool}],
-        "tool_choice": {"type": "function", "function": {"name": "propose_plan"}},
-        "messages": [
-            {"role": "system", "content": instruction},
+        resolved = provider or providers.resolve()
+        toolregistry.ensure_builtins()
+        tools = toolregistry.schema_list()
+        messages = [
+            {"role": "system", "content": INSTRUCTION},
             {"role": "user", "content": question},
-        ],
-        "temperature": 0,
-        "max_tokens": max_tokens(),
-        "stream": False,
-    }
-    headers = {"Authorization": f"Bearer {token}"} if token else {}
-    try:
-        resp = requests.post(
-            url + "/chat/completions", json=body, headers=headers, timeout=(5, 60)
+        ]
+        calls_log: list[dict] = []
+
+        for round_index in range(1, MAX_TOOL_ROUNDS + 1):
+            answer = providers.chat(resolved, messages, tools, "auto", transport)
+            raw = answer["raw"]
+            choice = raw["choices"][0]
+            finish = choice.get("finish_reason")
+            message = choice.get("message") or {}
+            calls = message.get("tool_calls") or []
+
+            # Distinguish "the budget ran out" from "the model ignored the tool".
+            # Both end with no usable plan, but the fix is completely different.
+            if finish == "length":
+                raise RuntimeError(
+                    "模型输出被截断（finish_reason=length，"
+                    f"max_tokens={answer['request']['max_tokens']}）。"
+                    "推理模型会把思考计入该预算，请调大 YCG_LLM_MAX_TOKENS 或改用非推理模型。"
+                )
+            if not calls:
+                raise RuntimeError(
+                    f"模型未返回工具调用（finish_reason={finish}）；"
+                    "请确认该模型支持 function calling。"
+                )
+
+            requested = [_name_of(call) for call in calls]
+            if "propose_plan" in requested:
+                if len(calls) != 1:
+                    raise ValueError("一次回复只接受一个 propose_plan 调用")
+                plan = toolregistry.dispatch("propose_plan", calls[0]["function"]["arguments"])["plan"]
+                return {
+                    "plan": plan,
+                    "call": calls[0],
+                    "model": raw.get("model", resolved.model),
+                    "provider": answer["provider"],
+                    "provider_id": raw.get("id"),
+                    "usage": raw.get("usage"),
+                    "ledger": answer["ledger"],
+                    "request": answer["request"],
+                    "rounds": round_index,
+                    "read_tool_calls": calls_log,
+                    "generated_utc": datetime.now(timezone.utc).isoformat(),
+                }
+
+            # Only read-authority tools may run mid-conversation.
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": message.get("content") or "",
+                    "tool_calls": calls,
+                }
+            )
+            for call in calls:
+                name = _name_of(call)
+                entry = toolregistry.tool(name)  # raises UnknownTool
+                if entry.authority != toolregistry.READ:
+                    raise ValueError(
+                        f"工具 {name} 的权限是 {entry.authority}，不能在对话中执行"
+                    )
+                result = toolregistry.dispatch(name, call["function"].get("arguments") or "{}")
+                calls_log.append({"round": round_index, "tool": name, "authority": entry.authority})
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call.get("id") or name,
+                        "content": json.dumps(result, ensure_ascii=False),
+                    }
+                )
+
+        raise RuntimeError(
+            f"模型连续 {MAX_TOOL_ROUNDS} 轮只要求只读工具，未给出计划；"
+            "已停止而不是无限重试。"
         )
-        resp.raise_for_status()
-        raw = resp.json()
-        choice = raw["choices"][0]
-        finish = choice.get("finish_reason")
-        message = choice.get("message") or {}
-        calls = message.get("tool_calls") or []
-        # Distinguish "the budget ran out" from "the model ignored the tool".
-        # Both end with no usable plan, but the fix is completely different.
-        if finish == "length":
-            raise RuntimeError(
-                f"模型输出被截断（finish_reason=length，max_tokens={body['max_tokens']}）。"
-                "推理模型会把思考计入该预算，请调大 YCG_LLM_MAX_TOKENS 或改用非推理模型。"
-            )
-        if not calls:
-            raise RuntimeError(
-                f"模型未返回工具调用（finish_reason={finish}）；请确认该模型支持 function calling。"
-            )
-        if (
-            len(calls) != 1
-            or calls[0].get("type") != "function"
-            or calls[0].get("function", {}).get("name") != "propose_plan"
-        ):
-            raise ValueError("模型返回了工具注册表以外的请求")
-        plan = Plan.model_validate_json(calls[0]["function"]["arguments"])
     except (
         requests.RequestException,
         KeyError,
@@ -130,19 +181,16 @@ def propose(question: str) -> dict:
         TypeError,
         ValueError,
         ValidationError,
+        providers.ProviderError,
+        providers.BudgetExceeded,
+        toolregistry.UnknownTool,
+        toolregistry.AuthorityError,
     ) as exc:
+        if isinstance(exc, (providers.BudgetExceeded,)):
+            raise
         raise RuntimeError(
             f"研究计划未生成，请核对模型服务与工具调用支持 ({type(exc).__name__}: {exc})"
         ) from exc
-    return {
-        "plan": plan.model_dump(),
-        "call": calls[0],
-        "model": raw.get("model", model),
-        "provider_id": raw.get("id"),
-        "usage": raw.get("usage"),
-        "request": body,
-        "generated_utc": datetime.now(timezone.utc).isoformat(),
-    }
 
 
 def route_issue(question: str, plan: dict) -> str | None:

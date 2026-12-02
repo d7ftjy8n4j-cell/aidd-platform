@@ -57,6 +57,10 @@ FDR = 0.05
 LFC = 1.0
 
 
+#: The delimiter a GMT gene-set file uses between fields.
+TAB = chr(9)
+
+
 class OmicsError(ValueError):
     """The expression data cannot be analysed honestly."""
 
@@ -333,6 +337,7 @@ def differential(frame, groups, data_type):
                 "log2_fold_change": lfc,
                 "t": float(stat),
                 "p_value": float(p_value),
+                "hedges_g": _hedges_g(a, b),
             }
         )
     if not rows:
@@ -361,6 +366,192 @@ def _bh(pvalues):
     out = np.empty(n, dtype=float)
     out[order] = adjusted
     return out
+
+
+def _hedges_g(a, b):
+    """Hedges' g: the standardised mean difference with the small-sample correction.
+
+    Reported next to the p-value because a significant p-value on a 0.02 log2
+    change is not the same finding as one on a 2.0 change.
+    """
+    n_a, n_b = len(a), len(b)
+    if n_a < 2 or n_b < 2:
+        return None
+    var_a, var_b = float(a.var(ddof=1)), float(b.var(ddof=1))
+    pooled = ((n_a - 1) * var_a + (n_b - 1) * var_b) / (n_a + n_b - 2)
+    if pooled <= 0:
+        return None
+    d = (float(b.mean()) - float(a.mean())) / math.sqrt(pooled)
+    correction = 1 - 3 / (4 * (n_a + n_b) - 9)
+    return float(d * correction)
+
+
+def batch_center(frame, batches):
+    """Remove an additive per-batch offset, and report exactly what that did.
+
+    This is **not** ComBat: it subtracts each batch's own gene-wise mean, which
+    removes a location shift and leaves scale differences untouched. The name
+    says so, the report says so, and the returned diagnostics let a reader see
+    how much was removed. A batch with fewer than two samples is not centred —
+    subtracting its own mean would erase the signal instead of the shift.
+    """
+    if not batches:
+        raise OmicsError("没有批次信息，无法做批次校正")
+    groups = {}
+    for sample, batch in batches.items():
+        if sample in frame.columns and batch:
+            groups.setdefault(batch, []).append(sample)
+    usable = {b: cols for b, cols in groups.items() if len(cols) >= 2}
+    if len(usable) < 2:
+        raise OmicsError("至少需要两个各含 2 个以上样本的批次")
+    adjusted = frame.copy()
+    removed = {}
+    for batch, cols in usable.items():
+        offset = adjusted[cols].mean(axis=1)
+        adjusted[cols] = adjusted[cols].sub(offset, axis=0)
+        removed[batch] = float(offset.abs().mean())
+    before = float(frame.var(axis=1).mean())
+    after = float(adjusted.var(axis=1).mean())
+    return adjusted, {
+        "method": "按批次逐基因减去该批次均值（去加性位置偏移）",
+        "not": "不是 ComBat：未做方差/尺度校正，也未使用协变量",
+        "batches_used": {b: len(c) for b, c in sorted(usable.items())},
+        "batches_skipped": sorted(b for b, c in groups.items() if len(c) < 2),
+        "mean_abs_offset_per_batch": {b: round(v, 6) for b, v in sorted(removed.items())},
+        "mean_variance_before": round(before, 6),
+        "mean_variance_after": round(after, 6),
+    }
+
+
+def parse_gmt(raw):
+    """Parse a GMT gene-set file: name, description, then the genes.
+
+    GMT is the format MSigDB ships, so a researcher can bring their own sets
+    without the platform pretending to own a gene-set library.
+    """
+    text = raw.decode("utf-8-sig", errors="replace") if isinstance(raw, bytes) else str(raw)
+    sets = {}
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        parts = line.rstrip().split(TAB)
+        if len(parts) < 3:
+            raise OmicsError(f"GMT 行字段不足（至少 名称/描述/一个基因）：{line[:80]!r}")
+        name, _description, *genes = parts
+        cleaned = [g.strip() for g in genes if g.strip()]
+        if not cleaned:
+            raise OmicsError(f"GMT 基因集 {name} 没有基因")
+        sets[name] = cleaned
+    if not sets:
+        raise OmicsError("GMT 文件为空")
+    return sets
+
+
+def gsea(table, sets, *, permutations=1000, seed=7, min_size=5, max_size=500):
+    """Preranked GSEA over the differential table's t statistic.
+
+    The enrichment score is the standard running sum over a ranked list; the
+    null is built by permuting the gene-set labels over the ranked list, which
+    keeps the correlation between genes intact. A set whose p-value cannot be
+    distinguished from that null is reported as such rather than promoted.
+
+    Gene sets smaller than `min_size` or larger than `max_size` are skipped and
+    counted: a five-gene set reaching significance is usually arithmetic.
+    """
+    if table is None or table.empty:
+        raise OmicsError("没有差异表达结果，无法做 GSEA")
+    ranked = (
+        table.dropna(subset=["t"])
+        .drop_duplicates(subset=["feature"])
+        .sort_values("t", ascending=False)
+    )
+    order = list(ranked["feature"])
+    stats_by_gene = dict(zip(ranked["feature"], ranked["t"].astype(float)))
+    if len(order) < 10:
+        raise OmicsError("排序基因少于 10 个，无法做 GSEA")
+    values = np.asarray([stats_by_gene[g] for g in order], dtype=float)
+    weights = np.abs(values)
+
+    skipped = {"too_small": 0, "too_large": 0, "empty": 0}
+    usable = {}
+    for name, genes in sets.items():
+        members = {g for g in genes if g in stats_by_gene}
+        if not members:
+            skipped["empty"] += 1
+            continue
+        if len(members) < min_size:
+            skipped["too_small"] += 1
+            continue
+        if len(members) > max_size:
+            skipped["too_large"] += 1
+            continue
+        usable[name] = members
+    if not usable:
+        raise OmicsError("没有基因集与本矩阵的基因重叠（或全部超出尺寸限制）")
+
+    def enrichment(mask):
+        hit = np.flatnonzero(mask)
+        if hit.size == 0 or hit.size == len(mask):
+            return 0.0
+        hit_weight = weights[hit]
+        total = hit_weight.sum()
+        if total <= 0:
+            return 0.0
+        running = np.cumsum(
+            np.where(mask, weights / total, -1.0 / (len(mask) - hit.size))
+        )
+        return float(running[int(np.argmax(np.abs(running)))])
+
+    observed = {}
+    for name, members in usable.items():
+        observed[name] = enrichment(np.isin(order, list(members)))
+
+    rng = np.random.default_rng(seed)
+    genes = np.asarray(order)
+    hits = {name: 0 for name in usable}
+    for _ in range(int(permutations)):
+        shuffled = rng.permutation(genes)
+        for name, members in usable.items():
+            score = enrichment(np.isin(shuffled, list(members)))
+            if abs(score) >= abs(observed[name]) - 1e-12:
+                hits[name] += 1
+
+    rows = []
+    positive = sorted(v for v in observed.values() if v > 0)
+    negative = sorted(v for v in observed.values() if v < 0)
+    for name, members in usable.items():
+        es = observed[name]
+        same_sign = positive if es > 0 else negative
+        scale = float(np.mean(np.abs(same_sign))) if same_sign else 0.0
+        nes = float(es / scale) if scale else 0.0
+        mask = np.isin(order, list(members))
+        leading = [g for g, m in zip(order, mask) if m][: min(10, len(members))]
+        rows.append(
+            {
+                "gene_set": name,
+                "size": int(len(members)),
+                "es": round(es, 6),
+                "nes": round(nes, 6),
+                "p_value": round((hits[name] + 1) / (permutations + 1), 6),
+                "leading_edge": ";".join(leading),
+            }
+        )
+    result = pd.DataFrame(rows).sort_values(
+        ["p_value", "nes"], ascending=[True, False]
+    ).reset_index(drop=True)
+    result["q_value"] = _bh(result["p_value"].to_numpy())
+    return result, {
+        "method": "preranked GSEA（基因集标签置换）",
+        "ranking": "差异表达 t 统计量，降序",
+        "permutations": int(permutations),
+        "seed": int(seed),
+        "min_size": int(min_size),
+        "max_size": int(max_size),
+        "gene_sets_input": len(sets),
+        "gene_sets_tested": len(usable),
+        "skipped": skipped,
+        "note": "置换检验给出的是该排序下基因集富集的不可能性；它不说明机制。",
+    }
 
 
 def cross_with_targets(table, targets):

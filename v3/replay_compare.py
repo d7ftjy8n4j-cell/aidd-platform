@@ -24,6 +24,10 @@ BYTE_IDENTICAL = "byte-identical"
 NUMERIC_EQUIVALENT = "numerically-equivalent"
 DIVERGENT = "divergent"
 UNCOMPARABLE = "uncomparable"
+#: A route whose engine is not bit-reproducible declares this class. It is a
+#: weaker claim than `numerically-equivalent`, and the observed deviation is
+#: reported with it rather than absorbed into a tolerance nobody can see.
+ENVIRONMENT_DEPENDENT = "environment-dependent"
 
 
 class Comparison:

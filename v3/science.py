@@ -15,6 +15,7 @@ from typing import Callable
 import pandas as pd
 from rdkit import Chem
 from v3.bootstrap import PHARM, ROOT
+from v3.dataservices import default_client
 
 if not (PHARM / "lab/research.py").is_file():
     raise RuntimeError("Run python -m v3.bootstrap first")
@@ -78,6 +79,11 @@ ROUTES = {
         "按数据类型选择归一化与检验方法",
         "主成分分析、差异表达与靶点交叉",
     ],
+    "md": [
+        "上传受体结构与配体，核对来源与版本",
+        "溶剂化、加氢、能量最小化与短时长生产模拟",
+        "报告骨架 RMSD、回转半径、表面可及面积上界与势能",
+    ],
 }
 
 
@@ -115,99 +121,22 @@ def versions() -> dict:
     }
 
 
-class _TimeoutProxy:
-    """Stand-in for `requests` that forces a read timeout.
-
-    Pharm-Lab pins `timeout=(6, 30)` inside `lab.research.fetch`, and bootstrap
-    verifies that file's SHA-256, so the value cannot be edited there. Wrapping
-    the module overrides only the timeout: request construction, method choice
-    and Open Targets bodies stay byte-identical.
-    """
-
-    __slots__ = ("_module", "_timeout")
-
-    def __init__(self, module, timeout):
-        self._module = module
-        self._timeout = timeout
-
-    def get(self, *args, **kwargs):
-        kwargs["timeout"] = self._timeout
-        return self._module.get(*args, **kwargs)
-
-    def post(self, *args, **kwargs):
-        kwargs["timeout"] = self._timeout
-        return self._module.post(*args, **kwargs)
-
-    def __getattr__(self, name):
-        return getattr(self._module, name)
-
-
-def http_timeout():
-    """(connect, read) seconds. Scientific snapshots can exceed 200 MB."""
-    raw = os.getenv("YCG_HTTP_TIMEOUT")
-    if raw:
-        parts = [p.strip() for p in raw.split(",")]
-        try:
-            if len(parts) == 2:
-                connect, read = (float(p) for p in parts)
-                if 1 <= connect <= 600 and 1 <= read <= 3600:
-                    return (connect, read)
-            elif len(parts) == 1:
-                read = float(parts[0])
-                if 1 <= read <= 3600:
-                    return (min(10.0, read), read)
-        except ValueError:
-            pass
-    return (10.0, 180.0)
-
-
-def http_retries():
-    raw = os.getenv("YCG_HTTP_RETRIES")
-    try:
-        value = int(raw) if raw else 4
-    except ValueError:
-        return 4
-    return value if 1 <= value <= 10 else 4
-
-
 def fetch_source(url: str, params=None):
-    """Fetch an upstream snapshot with a configurable timeout and backoff.
+    """Fetch one upstream document through the platform's data service.
 
-    The read timeout is raised well above Pharm-Lab's embedded 30 s because
-    raw.githubusercontent.com regularly needs >30 s for the pinned TCMSP and
-    UniProt exports. A deadline-exceeded fetch must say which URL failed and how
-    long it waited, otherwise a slow network looks like a data error.
+    The policy — cache, per-host rate limit, bounded retry with backoff, raw
+    digest and upstream version — lives in `v3/dataservices.py` so every route
+    inherits the same behaviour instead of each deciding for itself. This
+    function stays as the seam the routes already call and returns the
+    `(raw, meta)` pair they expect.
+
+    A permanent status such as 404 is re-raised unchanged: retrying cannot help
+    and wrapping it would hide the cause. Exhausted retries raise
+    `DataServiceError`, naming the URL, the attempt count and how long it
+    waited, because a slow network must not look like a data error.
     """
-    timeout = http_timeout()
-    attempts = http_retries()
-    original = research.requests
-    research.requests = _TimeoutProxy(original, timeout)
-    try:
-        for attempt in range(attempts):
-            started = time.monotonic()
-            try:
-                return research.fetch(url, params)
-            except (requests.Timeout, requests.ConnectionError, requests.HTTPError) as exc:
-                elapsed = time.monotonic() - started
-                response = getattr(exc, "response", None)
-                retryable = response is None or response.status_code in (
-                    429, 500, 502, 503, 504,
-                )
-                # A permanent status (e.g. 404) is a data/contract problem, not a
-                # network problem: retrying cannot help and wrapping it would hide
-                # the original exception type from callers.
-                if not retryable:
-                    raise
-                if attempt == attempts - 1:
-                    raise RuntimeError(
-                        f"数据源获取失败：{url}（第 {attempt + 1}/{attempts} 次，"
-                        f"耗时 {elapsed:.1f}s，超时设置 read={timeout[1]:g}s）。"
-                        f"{type(exc).__name__}。可通过 YCG_HTTP_TIMEOUT 调大超时，"
-                        "或在网络受限时改用离线快照复算。"
-                    ) from exc
-                time.sleep(min(2 ** attempt, 30))
-    finally:
-        research.requests = original
+    document = default_client().get(url, params)
+    return document.raw, document.meta
 
 
 def trained_handoff(output, metrics, model_id):
@@ -405,6 +334,10 @@ def run(
         from v3.omics_route import analyze
 
         return analyze(state, options, progress, encoded, captures)
+    if route == "md":
+        from v3.md_route import analyze
+
+        return analyze(state, options, progress, encoded, captures)
     if route == "network":
         from v3.network import analyze
 
@@ -412,9 +345,7 @@ def run(
     if route == "redock":
         from v3.redocking import calculate
 
-        return calculate(
-            sources, options.get("structure_snapshot"), progress, encoded, captures
-        )
+        return calculate(sources, options, progress, encoded, captures)
     output = {}
 
     def table(key, frame):
@@ -590,6 +521,30 @@ def run(
         or not all(math.isfinite(x) for x in feats.values())
     ):
         raise ValueError("分子描述符计算失败")
+    from v3 import entities
+
+    # Identity is decided by identifiers, never by a label. Both records carry
+    # whatever could not be reconciled, so a reviewer sees the stereo or
+    # cross-source disagreement instead of a silently chosen value.
+    target_identity = entities.target(
+        gene_symbol="EGFR",
+        uniprot=ids,
+        chembl_target=target["target_chembl_id"],
+        entrez_gene=1956,
+        organism_tax_id=target["tax_id"],
+        target_type=target["target_type"],
+    )
+    reference_identity = entities.compound(
+        isomeric_smiles=Chem.MolToSmiles(mol),
+        inchikey=key,
+        pubchem_cid=props[0]["CID"],
+        chembl_molecule="CHEMBL50",
+        name="CHEMBL50",
+    )
+    identity_problems = entities.unresolved(reference_identity) + entities.unresolved(
+        target_identity
+    )
+
     evidence = {
         "molecule": "CHEMBL50",
         "pubchem_cid": 5280343,
@@ -605,6 +560,10 @@ def run(
         "target_source": "sources/chembl-target.json",
         "identity_source": "sources/pubchem-identity.json",
         "evidence_type": "archived_database_measurement",
+        "identity": {
+            "target": target_identity.as_dict(),
+            "reference": reference_identity.as_dict(),
+        },
     }
     output["reference.json"] = encoded(evidence)
     evidence_id = digest(output["reference.json"])
@@ -612,6 +571,8 @@ def run(
         reference="CHEMBL50",
         reference_evidence_id=evidence_id,
         descriptor_count=len(feats),
+        identity=evidence["identity"],
+        identity_problems=identity_problems,
     )
     output["summary.json"] = encoded(summary)
     from v3 import handoff as ho
@@ -623,6 +584,13 @@ def run(
         lines += [
             f"甘草原始成分 {len(raw)} 项，按 OB 和 DL 筛得 {len(state['compounds'])} 项。与 DOID:9352 的映射交集包含 {len(shared)} 个基因。",
             "EGFR 在交集中，跨库对应 UniProt P00533、Entrez 1956 和 CHEMBL203。详见 tables/ 下的原始映射审计。",
+            "",
+        ]
+    if identity_problems:
+        lines += [
+            "**标识核对提示**："
+            + "；".join(f"{p['code']}：{p['detail']}" for p in identity_problems)
+            + "。相关结论须先解决这些差异。",
             "",
         ]
     lines += [

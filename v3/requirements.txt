@@ -12,3 +12,11 @@ filelock==4.3.2
 scikit-learn==1.8.0
 # 图表导出（SVG/PDF/TIFF）；图表作为 captures 归档，不参与复算字节比较
 matplotlib==3.10.6
+
+# 分子动力学路线（v3/md.py）：OpenMM 提供力场、溶剂化与积分器。
+# 缺失时该路线如实报告「未安装 OpenMM」，不生成替代结果。
+openmm==8.6.1
+
+# 论文级导出（v3/exports.py）：Word 与 Excel。缺失时归档写入 export-unavailable.txt
+python-docx==1.2.0
+openpyxl==3.1.5

@@ -52,6 +52,11 @@ class Options(BaseModel):
     ranking: Literal["score", "scaffold"] | None = None
     search_term: str | None = Field(default=None, min_length=2, max_length=500)
     page_size: int | None = Field(default=None, strict=True, ge=1, le=50)
+    ps: float | None = Field(default=None, strict=True, gt=0, le=100)
+    seed: int | None = Field(default=None, strict=True, ge=0, le=2**31 - 1)
+    batch_adjust: bool | None = Field(default=None, strict=True)
+    engine: Literal["vina", "smina"] | None = None
+    plip: bool | None = Field(default=None, strict=True)
     candidates_sha: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
@@ -71,7 +76,20 @@ class OmicsUpload(BaseModel):
     """One uploaded omics file: the matrix or the group table."""
 
     model_config = ConfigDict(extra="forbid")
-    kind: Literal["expression", "samples"]
+    kind: Literal["expression", "samples", "genesets"]
+    source: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)
+    ]
+    content_base64: str = Field(
+        min_length=4, max_length=4 * ((MAX_LIBRARY_BYTES + 2) // 3)
+    )
+
+
+class MDUpload(BaseModel):
+    """One uploaded MD input: the receptor structure or the ligand."""
+
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["receptor", "ligand"]
     source: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)
     ]
@@ -97,6 +115,36 @@ def sleep_reference():
 @app.get("/api/routes")
 def routes():
     return ROUTES
+
+
+@app.get("/api/model")
+def model():
+    """Which model service is in use, what it may do, and what it has spent.
+
+    Never returns the key: only whether one is present. This is the endpoint a
+    reviewer or an operator reads to answer "what produced this plan, and how
+    much did the study cost".
+    """
+    from v3 import providers, toolregistry
+
+    try:
+        provider = providers.resolve()
+        described = provider.describe()
+    except providers.ProviderError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    ledger = providers.Ledger()
+    toolregistry.ensure_builtins()
+    return {
+        "provider": described,
+        "tools": [
+            {"name": entry["name"], "authority": toolregistry.tool(entry["name"]).authority}
+            for entry in toolregistry.schema_list()
+        ],
+        "max_tokens_per_call": providers.max_tokens(),
+        "token_budget": ledger.budget,
+        "tokens_spent": ledger.spent(),
+        "tokens_remaining": ledger.remaining(),
+    }
 
 
 @app.get("/api/projects")
@@ -213,6 +261,11 @@ def upload_omics_file(key: str, form: OmicsUpload):
         if form.kind == "expression":
             frame = om.parse_matrix(raw)
             detail = {"n_features": int(frame.shape[0]), "n_samples": int(frame.shape[1])}
+        elif form.kind == "genesets":
+            # A GMT file is the researcher's own gene-set library; parsing it at
+            # upload time means an unusable file is refused before a task queues.
+            sets = om.parse_gmt(raw)
+            detail = {"gene_sets": len(sets)}
         else:
             # The group table is checked on its own shape here; whether
             # it covers the matrix is checked when the route runs, where
@@ -225,6 +278,45 @@ def upload_omics_file(key: str, form: OmicsUpload):
         key, form.kind, raw, {"source": form.source, "created": store.now(), **detail}
     )
     return {"sha256": sha, "kind": form.kind, **detail}
+
+
+@app.post("/api/projects/{key}/md-files", status_code=201)
+def upload_md_file(key: str, form: MDUpload):
+    """Accept the receptor structure or the ligand for the MD route.
+
+    Both files are parsed here so an unusable structure is refused at upload
+    time rather than failing after a task has been queued and reviewed. The
+    bytes are stored content-addressed, so the archive pins exactly what was
+    simulated.
+    """
+    import base64
+    import binascii
+
+    from v3 import md as md_engine
+
+    project(key)
+    try:
+        raw = base64.b64decode(form.content_base64, validate=True)
+    except (ValueError, binascii.Error) as exc:
+        raise HTTPException(422, "文件编码无效") from exc
+    if len(raw) > MAX_LIBRARY_BYTES:
+        raise HTTPException(422, "文件超出容量上限（5 MiB）")
+    try:
+        if form.kind == "receptor":
+            detail = md_engine.validate_receptor(raw)
+            kind = "md-receptor"
+        else:
+            detail = md_engine.validate_ligand(raw)
+            kind = "md-ligand"
+    except md_engine.MDError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    sha = store.add_upload(
+        key,
+        kind,
+        raw,
+        {"source": form.source, "created": store.now(), **detail},
+    )
+    return {"sha256": sha, "kind": kind, **detail}
 
 
 @app.post("/api/projects/{key}/approve", status_code=201)

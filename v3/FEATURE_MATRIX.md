@@ -8,12 +8,12 @@
 
 | 项 | 实测 |
 |---|---|
-| V3 测试 | **307 passed, 2 skipped** |
+| V3 测试 | **442 passed, 3 skipped** |
 | Legacy 回归 | **76**（收口前最后实测；Streamlit 平台已移出主线，见标签 `legacy-v2-final`） |
 | Pharm 回归 | **13 tests OK**（含联网开关，116.67 s） |
 | 压力/容量 | `v3/tests/stress_probe.py` 5 组 10 断言全通过 |
 | 容器化 | 镜像构建 22/22；`docker compose up` 后 api healthy；罐内任务复算通过 |
-| 研究路线 | **9 条**：network / herb_disease / target / egfr_rf / **screen** / egfr_external / redock / **literature** / **omics** |
+| 研究路线 | **10 条**：network / herb_disease / target / egfr_rf / screen / egfr_external / redock / literature / omics / **md** |
 
 ## 二、逐功能
 
@@ -28,15 +28,25 @@
 | 靶点专属 RF 训练（骨架留出） | A | 1328/278，骨架交集 0，ROC-AUC 0.8768，平衡准确率 0.5500；`model_id` 与 PHASE4 一致 |
 | 冻结模型外部核验 | **A / F** | 11 项测定、泄漏排除；阴性压力组特异度 0.0000，**筛选用途未通过**（负结果保留） |
 | 模型批量筛选候选分子 | **A** | `screen` 路线：10203 条真实 ChEMBL 候选 → 排除 1606 条训练重叠 → 打分 → 适用域 81.8% → Lipinski → 候选清单；`ranking=scaffold` 按骨架配额（每骨架保底 1、其余 n^0.5）排序，报告 `score_cost` 与单骨架占比，并禁止外推富集幅度 |
-| Lipinski / PAINS / Brenk | B/F | `chem_filter.py`；旧 Brenk 未覆盖完整规则库；未接入 V3 路线 |
+| Lipinski | **A** | `screen` 路线逐候选判定并作为候选池过滤条件 |
+| PAINS / Brenk 结构警报 | **A（标注，不作为过滤）** | `v3/alerts.py`（RDKit 内置目录）：逐候选 `alerts`/`alert_count` 列 + `structural_alerts` 汇总 + 报告口径；实跑 800 → 739 命中 / 61 干净 / 0 无法解析 |
+| 对接引擎选择（Vina / Smina） | **A（vina 实跑；smina 待装）** | `redock` 的 `engine` 选项；服务端探测已安装引擎，缺失即失败并列出可选项；实跑 vina 9 姿势、最优 RMSD 0.7403 Å |
+| PLIP 相互作用（对照） | **A（缺失时如实记录）** | `plip=true` 用共晶配体；本机未装 PLIP，归档记录「未获得…不伪造」 |
+| 成果导出（Word / Excel） | **A** | `v3/exports.py`：每个归档带 `report.docx` 与 `tables.xlsx`，可被 python-docx/openpyxl 重新打开；缺库写说明；同输入字节稳定 |
+| MD 时间序列与曲线 | **A** | `tables/frames.csv`、`tables/rmsf.csv`（实测 46 个 Cα）+ `md-trajectory`/`md-rmsf` 四格式；面积上界不画曲线 |
+| 统一实体标识 | **A** | `v3/entities.py`：化合物/靶点/结构/疾病四类记录，格式校验 + 冲突/歧义/立体化学问题；`target` 路线归档实测含完整身份块 |
 | SHAP、不确定性、UMAP、Butina、MCS、药效团、KNIME | B | 模块存在（`utils/*`），端到端科研输出待验；未接入 V3 |
 | Smina、PLIP、批量对接、3D、激酶相似性 | B | `docking_utils.py`、`interaction_utils.py`、`pages/kinase_similarity.py`；V3 目前只调度 Vina |
-| OpenMM、MM-GBSA、LSTM 生成 | B/F | 模块存在；apo 轨迹局限保留；未实跑长模拟或生成训练 |
+| OpenMM 短程分子动力学 | **A / F** | `md` 路线实跑：OpenMM 8.6.1 + CPU 平台 + PME，真实 DCD 入包（460 KB，CORD 头），RMSD / Rg / 面积上界 / 势能写入观测量表；**不含配体**（Amber14 无小分子模板，明确标注）；**非逐位复现**（声明 `environment-dependent`，只比较观测量表并上报实测偏差）；未实跑长模拟 |
+| MM-GBSA、LSTM 生成 | B/F | 模块存在；MM-GBSA 只给非极性项、不给总数；未实跑收敛采样或生成训练 |
+| Provider 抽象与预算 | **A（离线验证）** | `providers.py` + `GET /api/model`；`llm-ledger.jsonl` 记账；预算耗尽拒绝；密钥不出现在任何返回体（有测试）。真实联网调用需密钥，本轮未复测 |
+| 工具注册表与权限 | **A** | `toolregistry.py`：`read` / `propose` 两级，无 `execute`；`describe_routes` 只读回灌后再出计划；未注册工具拒 |
 | 可审核计划（真 LLM） | **A** | DeepSeek 两模型返回 `propose_plan`；usage 与原始 tool_call 归档；预算可配置 |
 | 计划门禁 | **A** | 跳过交集 / 忽略 STRING 富集的计划在 approve 时 **409**；未注册工具被拒 |
 | 持久任务、取消、重启恢复 | **A** | 8 并发 approve 恰好 1×201 + 7×409；取消可达 `cancelled`；中断标记与重提有测试 |
 | 湿实验交接 | **A** | 6/6 路线产出 `ycg-handoff/1`；命题带 `falsifier`；平台不签署 |
 | 实验数据回流 | **A** | 配对检验与 R 一致（1.58 / CI [0.700114, 2.459886]）；离线复算一致；错误父包被拒 |
+| 统一取数层（缓存/限流/重试/版本/来源） | **A** | `v3/dataservices.py`；17 项测试（缓存命中不联网、离线缺缓存拒绝、404 不重试、429 重试、限流间隔、元数据字段齐全）；`science.fetch_source` 委托该层 |
 | 证据链与分级复算 | **A** | `source-index` + `manifest`；`byte-identical` / `numerically-equivalent` / `divergent` / `uncomparable` |
 | 容器化部署 | **A** | 镜像 1.28 GB、非 root、`bootstrap` 构建期校验；卷共享；hadolint exit 0 |
 | 组学（表达矩阵） | **A** | `v3/omics.py` + `omics` 路线：QC（只报告不删除）、PCA、差异表达（Welch t + BH）、火山图/热图、与靶点集合交叉；**计数矩阵被拒绝**（需负二项模型）；批次信息记录但未校正 |

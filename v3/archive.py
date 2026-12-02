@@ -14,7 +14,20 @@ FORMAT = "ycg-research/1"
 def write(
     path: Path, record: dict, sources: dict, outputs: dict, captures: dict | None = None
 ) -> None:
-    payload = {**(captures or {}), **outputs, "review.json": encoded(record)}
+    # Word and Excel are views of the same numbers, like the figures: they are
+    # assembled here from the archived outputs, kept as captures so replay does
+    # not depend on a document renderer, and they report a missing library
+    # instead of quietly producing nothing.
+    from v3 import exports
+
+    views = dict(captures or {})
+    try:
+        views.update(exports.attach(outputs, record.get("approved_plan", {})))
+    except Exception as exc:  # an export must never fail a study
+        views["export-unavailable.txt"] = (
+            "导出未生成：" + type(exc).__name__ + ": " + str(exc) + '\n'
+        ).encode("utf-8")
+    payload = {**views, **outputs, "review.json": encoded(record)}
     payload.update({"sources/" + name: raw for name, (raw, _) in sources.items()})
     payload["source-index.json"] = encoded(
         {name: meta for name, (_, meta) in sources.items()}
@@ -30,6 +43,45 @@ def write(
         z.writestr("manifest.json", encoded(manifest))
         for name, raw in sorted(payload.items()):
             z.writestr(name, raw)
+
+
+def recompute_policy(route: str) -> dict:
+    """The reproducibility class a route declares for offline replay.
+
+    A route that cannot be bit-reproduced says so here instead of failing the
+    replay with a divergence it cannot avoid, and names the one member whose
+    numbers can legitimately be compared.
+    """
+    if route == "md":
+        from v3.md_route import RECOMPUTE
+
+        return RECOMPUTE
+    if route == "redock":
+        # The preparation step protonates the receptor with Open Babel, and its
+        # added hydrogens land in slightly different places between runs: two
+        # preparations of the same 5AUW input differed in 1166 diff lines, all
+        # of them hydrogen coordinates. The search itself is stable — the ligand
+        # preparation, the poses and the scores were byte-identical — so the
+        # preparation file is excluded from the byte comparison and the results
+        # are not demoted to "environment-dependent".
+        return {
+            "class": replay_compare.BYTE_IDENTICAL,
+            "rel_tol": replay_compare.DEFAULT_REL_TOL,
+            "abs_tol": replay_compare.DEFAULT_ABS_TOL,
+            "exclude_members": ["docking/receptor.pdbqt"],
+            "reason": (
+                "Open Babel 质子化加氢的坐标不逐位复现（同输入两次制备的 SHA-256 不同，"
+                "差异全在氢原子坐标）；配体制备、姿势与分数逐位一致，"
+                "因此仅该受体制备文件不参与逐位比较"
+            ),
+        }
+    return {
+        "class": replay_compare.BYTE_IDENTICAL,
+        "rel_tol": replay_compare.DEFAULT_REL_TOL,
+        "abs_tol": replay_compare.DEFAULT_ABS_TOL,
+        "exclude_members": [],
+        "reason": "",
+    }
 
 
 def verify(path: Path) -> dict:
@@ -98,9 +150,23 @@ def verify(path: Path) -> dict:
         if absent:
             raise ValueError(f"离线复算缺少归档声明的成员: {sorted(absent)}")
         added = sorted(produced - declared)
+        policy = recompute_policy(record["approved_plan"]["route"])
+        excluded = set(policy.get("exclude_members") or ())
         comparisons = {
-            name: replay_compare.compare(name, z.read(name), outputs[name])
+            name: replay_compare.compare(
+                name,
+                z.read(name),
+                outputs[name],
+                rel_tol=policy["rel_tol"],
+                abs_tol=policy["abs_tol"],
+            )
             for name in sorted(declared)
+            if name not in excluded
+        }
+        not_recompared = {
+            name: policy.get("reason") or "路线声明的复现类别不要求逐位复算"
+            for name in sorted(declared)
+            if name in excluded
         }
         failed = {
             name: c.as_dict()
@@ -119,8 +185,14 @@ def verify(path: Path) -> dict:
             if c.verdict == replay_compare.NUMERIC_EQUIVALENT
         }
         verdict = (
-            replay_compare.BYTE_IDENTICAL if not numeric_only else replay_compare.NUMERIC_EQUIVALENT
+            replay_compare.BYTE_IDENTICAL
+            if not numeric_only
+            else replay_compare.NUMERIC_EQUIVALENT
         )
+        if policy["class"] != replay_compare.BYTE_IDENTICAL:
+            # The route declared a weaker class up front; the deviation is
+            # still reported below, so nothing is hidden by the label.
+            verdict = policy["class"]
         return {
             "project": record["project_id"],
             "task": record["task_id"],
@@ -131,6 +203,9 @@ def verify(path: Path) -> dict:
             "byte_identical": byte_identical,
             "numeric_only": numeric_only,
             "max_relative_deviation": max(numeric_only.values(), default=0.0),
+            "recompute_class": policy["class"],
+            "recompute_reason": policy.get("reason", ""),
+            "not_recompared": not_recompared,
             "same_environment": manifest["versions"] == versions(),
             "recorded_python": manifest["versions"].get("python"),
             "replay_python": versions().get("python"),

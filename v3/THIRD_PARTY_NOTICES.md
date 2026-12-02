@@ -14,3 +14,14 @@ AIDD 继承根目录 MIT LICENSE 及原作者署名。Pharm-Lab 基线未发现�
 | AutoDock Vina / Open Babel | 真实运行旧对接测试；依赖独立安装。须保留原软件 LICENSE、版本与引用 |
 
 许可与归属检查尚不支持对整个数据集合公开再授权。科研包供项目内复算；对外展示前按来源逐项处理。
+
+**论文级导出。** python-docx（MIT）与 openpyxl（MIT）用于生成 `.docx` / `.xlsx`，
+运行版本以 conda-forge 安装为准；两者只消费归档中的 `summary.json`、`report.md` 与
+`tables/*.csv`，不重新计算任何数值。
+
+**分子动力学（本轮新增）。** OpenMM 8.6.1 承担溶剂化、加氢、能量最小化与生产模拟，
+按 MIT 许可使用，未修改上游源码；每次运行的 OpenMM 版本、计算平台与随机种子写入
+`summary.json`。配体的 SDF→PDB 转换在进程内由 RDKit 2026.9.2 完成，不再调用外部
+`obabel` 二进制——PATH 上的 shim 指向缺失目标时，那次转换会以 WinError 2 失败。
+测试使用的 crambin 结构来自 RCSB PDB 1CRN，随仓库保存于 `v3/evidence/md/`，
+SHA-256 在测试中断言。

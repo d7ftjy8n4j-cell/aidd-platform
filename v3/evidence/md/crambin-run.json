@@ -1,0 +1,37 @@
+{
+  "backbone_rmsd_nm": 0.010539888171201639,
+  "completed_utc": "2026-12-02T08:52:35.242225+00:00",
+  "energy_kj_per_mol": -70824.63510779024,
+  "input_sha256": {
+    "ligand.sdf": "a0b2ffa955f8ea806d5f7a8901de4b48077562ddbe52763a3f807ebd33c4b2ea",
+    "receptor.pdb": "42199a30a0701864a2a5cc76cd7f35cc544cd0e65fbcf63e03c166543249b811"
+  },
+  "ligand_included": false,
+  "ligand_note": "本次运行未含配体：配体参数化不可用（ValueError: No template found for residue 46 (UNL).  The set of atoms is similar to NME, but is missing 4 H atoms and 1 N atom.  For more information, see https://github.com/openmm/openmm/wiki/Frequently-Asked-Questions#template）。轨迹描述的是游离蛋白（apo）。",
+  "limitations": [
+    "本次为单复合物、单轨迹、短时长模拟；短时模拟不证明复合物稳定",
+    "未做重复轨迹，采样不足，数值只描述这一次运行",
+    "未做结合自由能的严格采样；MM-GBSA 估算若有则带其自身误差范围",
+    "未建模显式水分子中的离子与 pH 变化"
+  ],
+  "n_particles": 5252,
+  "n_residues": 1588,
+  "openmm_version": "8.6.1.dev-b399af4",
+  "parameters": {
+    "force_field": "amber14-all.xml",
+    "minimisation_iterations": 100,
+    "ns": 0.02,
+    "padding_nm": 0.5,
+    "salt_m": 0.15,
+    "seed": 2026,
+    "temperature": 300.0,
+    "timestep_fs": 2.0,
+    "water_model": "amber14/tip3pfb.xml"
+  },
+  "radius_of_gyration_nm": 0.9931727996558166,
+  "sasa_nm2": 647.971,
+  "schema": "ycg.md-run.v1",
+  "steps": 10,
+  "stripped_unknown_residues": 0,
+  "wall_clock_seconds": 87.2
+}

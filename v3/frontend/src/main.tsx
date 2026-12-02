@@ -3,7 +3,7 @@ import {createRoot} from 'react-dom/client'
 import './style.css'
 import {ValidationResults,type Validation} from './Validation'
 import {Feedback} from './Feedback'
-import {NetworkSettings,StructureReview,ScreenSettings,DataTable,type Structure,type Settings} from './PhaseTwo'
+import {NetworkSettings,StructureReview,ScreenSettings,DataTable,MDSettings,MDResults,type Structure,type Settings,type MDSummary} from './PhaseTwo'
 
 import type {DockingData,GraphData} from './ScienceViews'
 const GraphView=lazy(()=>import('./ScienceViews').then(m=>({default:m.GraphView})))
@@ -15,9 +15,9 @@ type Item = {id:string,question:string,created:string}
 type Project = Item & {proposal:{plan:Plan,model:string|null,review_issue?:string},tasks:Task[]}
 type Result = {graph:GraphData|null,docking:DockingData|null,ranking:Record<string,unknown>[],terms:Record<string,unknown>[],literature:Record<string,unknown>[]|null,screen:{flow:Record<string,unknown>[],shortlist:Record<string,unknown>[],predictions:Record<string,unknown>[]}|null,summary:{poses?:Record<string,unknown>[];route?:string;shortlist_diversity?:Record<string,unknown>} & Partial<Validation>,report:string,reference:{descriptors:Record<string,number>}|null,
   sources:Record<string,{url:string,sha256:string}>,handoff:{question:string,review_items:string[]}|null}
-const names:Record<string,string>={herb_disease:'甘草 · 2 型糖尿病',target:'人类 EGFR · 参考分子',egfr_rf:'EGFR · 骨架留出建模',egfr_external:'EGFR · 独立测定核验',network:'甘草 · PPI 与富集',redock:'DAPK1 · 参考重对接',screen:'EGFR · 候选分子批量筛选',literature:'文献检索 · Europe PMC',omics:'组学 · 表达矩阵分析',unsupported:'超出当前路线'}
+const names:Record<string,string>={herb_disease:'甘草 · 2 型糖尿病',target:'人类 EGFR · 参考分子',egfr_rf:'EGFR · 骨架留出建模',egfr_external:'EGFR · 独立测定核验',network:'甘草 · PPI 与富集',redock:'DAPK1 · 参考重对接',screen:'EGFR · 候选分子批量筛选',literature:'文献检索 · Europe PMC',omics:'组学 · 表达矩阵分析',md:'分子动力学 · 短轨迹',unsupported:'超出当前路线'}
 const statuses:Record<string,string>={queued:'排队中',running:'运行中',cancelled:'已取消',failed:'失败',complete:'已完成'}
-const examples=['甘草与 2 型糖尿病的关联靶点是否包含 EGFR？请核查参考分子的记录。','核查人类 EGFR 靶点的 CHEMBL50 参考结构和 IC50 记录。','研究甘草与 2 型糖尿病交集基因的 STRING 网络和 GO、KEGG 富集。','核查人类 DAPK1 的 5AUW 槲皮素共晶口袋并执行参考重对接。','用独立 EGFR 测定核验冻结模型的分类、校准和适用域。','用仓库内真实 ChEMBL 候选库批量筛选 EGFR 候选分子，并按骨架配额排序。','检索 EGFR 抑制剂耐药机制的已发表文献，并核对每条引用的 PMID。','分析上传的表达矩阵，找出差异表达基因并与靶点集合交叉。']
+const examples=['甘草与 2 型糖尿病的关联靶点是否包含 EGFR？请核查参考分子的记录。','核查人类 EGFR 靶点的 CHEMBL50 参考结构和 IC50 记录。','研究甘草与 2 型糖尿病交集基因的 STRING 网络和 GO、KEGG 富集。','核查人类 DAPK1 的 5AUW 槲皮素共晶口袋并执行参考重对接。','用独立 EGFR 测定核验冻结模型的分类、校准和适用域。','用仓库内真实 ChEMBL 候选库批量筛选 EGFR 候选分子，并按骨架配额排序。','检索 EGFR 抑制剂耐药机制的已发表文献，并核对每条引用的 PMID。','分析上传的表达矩阵，找出差异表达基因并与靶点集合交叉。','对上传的受体与配体跑一段可复现的短程分子动力学并报告可观测量。']
 async function api<T>(path:string, data?:unknown):Promise<T>{
   const r=await fetch('/api'+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-YCG-Action':'local'},body:JSON.stringify(data)})
   const body=await r.json()
@@ -34,9 +34,18 @@ function App(){
   const [structure,setStructure]=useState<Structure|null>(null),[confirmed,setConfirmed]=useState(false)
   const [maxScreen,setMaxScreen]=useState(2000),[topK,setTopK]=useState(50),[ro5Only,setRo5Only]=useState(true),[ranking,setRanking]=useState('score'),[searchTerm,setSearchTerm]=useState(''),[pageSize,setPageSize]=useState(25)
   function resetSettings(){setScore(700);setBackground('library');setStructure(null);setConfirmed(false);
-    setMaxScreen(2000);setTopK(50);setRo5Only(true);setRanking('score');setSearchTerm('');setPageSize(25)}
+    setMaxScreen(2000);setTopK(50);setRo5Only(true);setRanking('score');setSearchTerm('');setPageSize(25);
+    mdPsSet(0.1);mdSeedSet(20260414);mdReceptorSet(null);mdLigandSet(null);setEngine('vina');setPlip(false)}
+  const [mdPs,mdPsSet]=useState(0.1),[mdSeed,mdSeedSet]=useState(20260414),[mdReceptor,mdReceptorSet]=useState<string|null>(null),[mdLigand,mdLigandSet]=useState<string|null>(null)
+  const [engine,setEngine]=useState('vina'),[plip,setPlip]=useState(false)
   const [dark,setDark]=useState(false)
   async function guarded(action:()=>Promise<void>){setBusy(true);setError('');try{await action()}catch(e){setError(String((e as Error).message))}finally{setBusy(false)}}
+  function toBase64(bytes:Uint8Array):string{let out='';const chunk=0x8000;for(let i=0;i<bytes.length;i+=chunk){out+=String.fromCharCode(...bytes.subarray(i,i+chunk))}return btoa(out)}
+  function uploadMd(kind:'receptor'|'ligand',file:File){return guarded(async()=>{
+    const b64=toBase64(new Uint8Array(await file.arrayBuffer()))
+    const body=await api<{sha256:string,kind:string}>(path+'/md-files',{kind,source:file.name,content_base64:b64})
+    if(kind==='receptor')mdReceptorSet(body.sha256);else mdLigandSet(body.sha256)
+  })}
   function open(p:Project){resetSettings();setProject(p);setPlan(p.proposal.plan);setResult(null);setSelected(null);setReviewer('')}
   function fresh(){resetSettings();setProject(null);setResult(null);setQuestion('');setPlan({route:'herb_disease',rationale:'',hypotheses:[],discrimination:''});setError('')}
   useEffect(()=>{void guarded(async()=>{const [p,r]=await Promise.all([api<Item[]>('/projects'),api<Record<string,string[]>>('/routes')]);itemsSet(p);setRoutes(r)})},[])
@@ -53,7 +62,7 @@ function App(){
     <header><div><small>药尘光 V3.0</small><h1>{project?'项目工作台':'新建研究'}</h1></div><span className="tag">本地工作区</span></header>
     {error&&<p role="alert" className="error">{error}</p>}
     {!project?<section><h2>科学问题</h2><textarea aria-label="科学问题" maxLength={1000} rows={3} value={question} onChange={e=>setQuestion(e.target.value)} placeholder="输入研究问题，或选择下方已有真实数据的案例"/>
-    <div className="actions">{examples.map((s,i)=><button key={s} onClick={()=>{setQuestion(s);setPlan({route:['herb_disease','target','network','redock','egfr_external','screen','literature','omics'][i],rationale:s})}}>{['甘草与糖尿病案例','EGFR 参考物案例','PPI 与富集案例','DAPK1 重对接案例','EGFR 独立核验案例','EGFR 批量筛选案例','文献检索案例','组学分析案例'][i]}</button>)}</div>
+    <div className="actions">{examples.map((s,i)=><button key={s} onClick={()=>{setQuestion(s);setPlan({route:['herb_disease','target','network','redock','egfr_external','screen','literature','omics','md'][i],rationale:s})}}>{['甘草与糖尿病案例','EGFR 参考物案例','PPI 与富集案例','DAPK1 重对接案例','EGFR 独立核验案例','EGFR 批量筛选案例','文献检索案例','组学分析案例','分子动力学案例'][i]}</button>)}</div>
     <label>计划来源<select value={manual?'manual':'llm'} onChange={e=>setManual(e.target.value==='manual')}><option value="llm">科研助手 · 工具调用</option><option value="manual">研究者手动拟定</option></select></label>
     {manual&&<><label>研究路线{routeSelect}</label><label>选择理由<input value={plan.rationale} onChange={e=>setPlan({...plan,rationale:e.target.value})}/></label></>}
     <button className="primary" disabled={busy||question.trim().length<4||(manual&&!plan.rationale.trim())} onClick={()=>guarded(async()=>{
@@ -67,15 +76,24 @@ function App(){
       <label>本路线如何区分这些假设<textarea rows={2} value={plan.discrimination||''} maxLength={600} onChange={e=>setPlan({...plan,discrimination:e.target.value})}/></label>
       {plan.route==='network'&&<NetworkSettings score={score} background={background} onScore={setScore} onBackground={setBackground}/>}
       {plan.route==='redock'&&<StructureReview info={structure} confirmed={confirmed} onConfirm={setConfirmed} busy={busy} load={()=>guarded(async()=>{setConfirmed(false);setStructure(null);setStructure(await api<Structure>(path+'/structures',{}))})}/>}
+      {plan.route==='redock'&&<fieldset><legend>对接引擎与相互作用</legend>
+        <label>引擎<select aria-label="对接引擎" value={engine} onChange={e=>setEngine(e.target.value)}>
+          <option value="vina">AutoDock Vina</option>
+          <option value="smina">Smina（自定义打分项，数值尺度不同）</option>
+        </select></label>
+        <label><input type="checkbox" checked={plip} onChange={e=>setPlip(e.target.checked)}/> 用 PLIP 分析共晶配体的相互作用（作对照）</label>
+        <p><small>服务器未安装所选引擎时任务会明确失败，不会换用其他引擎冒充；PLIP 缺失时记录「未做」并保留姿势与分数。</small></p>
+      </fieldset>}
       {plan.route==='literature'&&<fieldset><legend>文献检索参数</legend>
         <label>检索词（留空则用科学问题）<input value={searchTerm} maxLength={500} onChange={e=>setSearchTerm(e.target.value)}/></label>
         <label>检索条数（1–50）<input type="number" min={1} max={50} value={pageSize} onChange={e=>setPageSize(Number(e.target.value))}/></label>
         <p><small>只取 Europe PMC 题录与摘要；平台不获取全文，也不判断研究空白。</small></p>
       </fieldset>}
       {plan.route==='screen'&&<ScreenSettings maxScreen={maxScreen} topK={topK} ro5Only={ro5Only} ranking={ranking} onMaxScreen={setMaxScreen} onTopK={setTopK} onRo5Only={setRo5Only} onRanking={setRanking}/>}
+      {plan.route==='md'&&<MDSettings ps={mdPs} seed={mdSeed} receptor={mdReceptor} ligand={mdLigand} onPs={mdPsSet} onSeed={mdSeedSet} onUpload={(k,f)=>void uploadMd(k,f)} busy={busy}/>}
       <label>审核人<input value={reviewer} onChange={e=>setReviewer(e.target.value)} maxLength={100}/></label>
-      <button className="primary" disabled={busy||active||!reviewer.trim()||!plan.rationale.trim()||plan.route==='unsupported'||(plan.route==='redock'&&(!confirmed||!structure))||(plan.route==='network'&&(!Number.isInteger(score)||score<150||score>1000)||(plan.route==='literature'&&(!Number.isInteger(pageSize)||pageSize<1||pageSize>50))||(plan.route==='screen'&&(!Number.isInteger(maxScreen)||maxScreen<100||maxScreen>10000||!Number.isInteger(topK)||topK<10||topK>200)))} onClick={()=>guarded(async()=>{
-        const options:Settings=plan.route==='network'?{ppi_min:score,background}:plan.route==='redock'?{structure_snapshot:structure!.snapshot}:plan.route==='screen'?{max_screen:maxScreen,top_k:topK,ro5_only:ro5Only,ranking}:plan.route==='literature'?(searchTerm.trim()?{search_term:searchTerm.trim(),page_size:pageSize}:{page_size:pageSize}):{};
+      <button className="primary" disabled={busy||active||!reviewer.trim()||!plan.rationale.trim()||plan.route==='unsupported'||(plan.route==='redock'&&(!confirmed||!structure))||(plan.route==='network'&&(!Number.isInteger(score)||score<150||score>1000)||(plan.route==='literature'&&(!Number.isInteger(pageSize)||pageSize<1||pageSize>50))||(plan.route==='screen'&&(!Number.isInteger(maxScreen)||maxScreen<100||maxScreen>10000||!Number.isInteger(topK)||topK<10||topK>200))||(plan.route==='md'&&(!mdReceptor||!mdLigand||!Number.isFinite(mdPs)||mdPs<=0||mdPs>100||!Number.isInteger(mdSeed)||mdSeed<0)))} onClick={()=>guarded(async()=>{
+        const options:Settings=plan.route==='network'?{ppi_min:score,background}:plan.route==='redock'?{structure_snapshot:structure!.snapshot,engine,plip}:plan.route==='screen'?{max_screen:maxScreen,top_k:topK,ro5_only:ro5Only,ranking}:plan.route==='literature'?(searchTerm.trim()?{search_term:searchTerm.trim(),page_size:pageSize}:{page_size:pageSize}):plan.route==='md'?{ps:mdPs,seed:mdSeed}:{};
         await api(path+'/approve',{plan,reviewer,options});setProject(await api<Project>(path))
       })}>审核通过并运行</button></section>
     {project.tasks.length>0&&<section><h2>计算任务</h2>{project.tasks.map(t=><div className="task" key={t.id}><div><strong>{statuses[t.status]}</strong>　{t.message}<small>{t.id} · {t.review.reviewer}</small></div>
@@ -83,6 +101,7 @@ function App(){
       {t.status==='complete'&&<div className="actions"><button disabled={busy} onClick={()=>guarded(async()=>{setResult(await api<Result>(path+'/tasks/'+t.id+'/result'));setSelected(t.id)})}>查看结果</button><a href={'/api'+path+'/tasks/'+t.id+'/archive'}>下载科研包</a></div>}</div>)}</section>}
     {result&&<section><small>实验结果 · {selected?.slice(0,8)}</small><h2>证据与复算</h2><p className="report">{result.report.split('\n').slice(2).join('\n')}</p>
       {result.summary.route==='egfr_external'&&<ValidationResults summary={result.summary as Validation}/>}
+      {result.summary.route==='md'&&<MDResults summary={result.summary as MDSummary}/>}
       <Suspense fallback={<p>正在载入科研视图…</p>}>{result.graph&&<GraphView graph={result.graph}/>}
       {result.docking&&<DockingView structures={result.docking}/>}</Suspense>
       <DataTable title="节点中心性 · 前 10 项" rows={result.ranking} columns={[['gene','基因'],['degree','度'],['mean_rank','平均名次']]}/>
@@ -92,7 +111,7 @@ function App(){
       {result.literature&&<DataTable title="检索到的文献（前 20）" rows={result.literature.slice(0,20)} columns={[["index","#"],["claim_type","声明类型"],["title","标题"],["pmid","PMID"],["doi","DOI"],["year","年份"]]}/>}
       {result.screen&&<><h3>筛选流程</h3><DataTable title="筛选漏斗" rows={result.screen.flow} columns={[["stage","阶段"],["n","数量"]]}/>
       {result.summary.shortlist_diversity&&<p><small>候选清单多样性：唯一骨架 {String(result.summary.shortlist_diversity.unique_murcko_scaffold)} 个 · 单骨架最大占比 {String(result.summary.shortlist_diversity.max_single_scaffold_share)} · 排序 {String(result.summary.shortlist_diversity.ranking)}</small></p>}
-      <DataTable title="候选清单（前 20）" rows={result.screen.shortlist.slice(0,20)} columns={[["rank","名次"],["smiles","结构"],["score","分数"],["in_domain","适用域"],["ro5_pass","Lipinski"]]}/></>}
+      <DataTable title="候选清单（前 20）" rows={result.screen.shortlist.slice(0,20)} columns={[["rank","名次"],["smiles","结构"],["score","分数"],["in_domain","适用域"],["ro5_pass","Lipinski"],["alerts","结构警报"]]}/></>}
       {result.handoff&&<><h3>待审核的实验问题</h3><p>{result.handoff.question}</p><ul>{result.handoff.review_items.map(s=><li key={s}>{s}</li>)}</ul></>}
       <details><summary>来源与 SHA-256（{Object.keys(result.sources).length}）</summary>{Object.entries(result.sources).map(([n,s])=><p key={n}><b>{n}</b><small>{s.url}</small><code>{s.sha256}</code></p>)}</details></section>}
     {result&&selected&&<Feedback key={project.id+'/'+selected} path={path+'/tasks/'+selected+'/feedback'} api={api}/>}

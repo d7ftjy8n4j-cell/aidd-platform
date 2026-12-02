@@ -27,6 +27,7 @@ from rdkit import Chem, DataStructs, RDLogger
 from rdkit.Chem import AllChem, Descriptors
 from rdkit.Chem.Scaffolds import MurckoScaffold
 
+from v3 import alerts as structural_alerts
 from v3 import handoff as ho
 from v3.science import digest
 from v3.model import benchmark, predict
@@ -372,6 +373,7 @@ def analyze(state, csv, options, progress, encoded, captures=None):
     progress(f"对 {len(rows)} 个未见分子打分为并判定适用域")
 
     records = []
+    alert_scans = []
     for row in rows:
         mol, smiles = row["mol"], row["smiles"]
         try:
@@ -381,6 +383,7 @@ def analyze(state, csv, options, progress, encoded, captures=None):
         fp = AllChem.GetMorganFingerprintAsBitVect(mol, FP_RADIUS, nBits=FP_BITS)
         max_sim = float(max(DataStructs.BulkTanimotoSimilarity(fp, train_fps))) if train_fps else 0.0
         props = _properties(mol)
+        alert_scan = structural_alerts.scan(smiles)
         in_domain = bool(not out["outside_training_ranges"] and max_sim >= DOMAIN_TANIMOTO)
         records.append({
             "smiles": smiles,
@@ -389,9 +392,12 @@ def analyze(state, csv, options, progress, encoded, captures=None):
             "max_train_tanimoto": round(max_sim, 6),
             "outside_features": "|".join(out["outside_training_ranges"]),
             "ro5_pass": _ro5(props),
+            "alert_count": alert_scan["alert_count"],
+            "alerts": structural_alerts.annotate(alert_scan),
             "measured_pIC50": row["measured_pIC50"],
             **{k: round(v, 4) if isinstance(v, float) else v for k, v in props.items()},
         })
+        alert_scans.append(alert_scan)
     if not records:
         raise ValueError("所有候选分子均无法预测")
     scored = pd.DataFrame(records)
@@ -475,6 +481,10 @@ def analyze(state, csv, options, progress, encoded, captures=None):
         "threshold": 0.5,
         "retrospective": retrospective,
         "candidate_has_labels": has_labels,
+        # PAINS / Brenk are annotations, not a filter: nothing is dropped here,
+        # and the count of structures that could not be parsed is kept apart
+        # from the count of clean ones.
+        "structural_alerts": structural_alerts.summarise(alert_scans),
     }
 
     summary["candidate_set_note"] = (
@@ -599,6 +609,14 @@ def analyze(state, csv, options, progress, encoded, captures=None):
         ),
         "",
         retro_line,
+        (
+            f"结构警报（PAINS / Brenk）：已筛查 {summary['structural_alerts']['scanned']} 个结构，"
+            f"命中 {summary['structural_alerts']['flagged']} 个，"
+            f"无法解析 {summary['structural_alerts']['unparsed']} 个。"
+            if summary["structural_alerts"]["structures"]
+            else ""
+        ),
+        summary["structural_alerts"]["interpretation"],
         bias_note,
         "",
         "分数是排序信号，不是活性预测或疗效结论。该冻结模型在独立阴性压力组上特异度为 0，"

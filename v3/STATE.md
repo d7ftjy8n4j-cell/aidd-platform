@@ -16,7 +16,7 @@ V3.0（YCG Research Studio）是 FastAPI + React 的科研工作站。V1/V2 的 
 | Python（V3） | **3.12** | `numpy==2.5.5` 要求 ≥3.12，3.11 无法安装 |
 | Node（前端） | 22 / 26 | `v3/frontend`，`npm ci && npm run build` |
 | AutoDock Vina | 1.2.5 | 仅 `redock` 路线需要；置于 PATH |
-| Open Babel | 3.2.1 | 结构制备；`obabel` 在 PATH |
+| Open Babel | **3.1.0（conda-forge 实装）** | 结构制备。Windows 下二进制位于 `%CONDA_PREFIX%\Library\bin\obabel.exe`；非激活 shell 需把该目录加入 PATH。旧机上的 `obabel.exe` 是 shim，其目标二进制缺失 |
 | Docker | 29.1.3 | 容器化部署需要 |
 
 ## 快速开始（本地，无需 Docker）
@@ -39,7 +39,7 @@ docker compose up --build              # api + worker，共享 studio-data 卷
 
 镜像内 `python -m v3.bootstrap` 在构建期执行，哈希校验失败即构建失败。
 
-## 七个研究路线
+## 八个研究路线
 
 | 路线 | 内容 | 外部依赖 |
 |---|---|---|
@@ -50,6 +50,7 @@ docker compose up --build              # api + worker，共享 studio-data 卷
 | `screen` | **批量筛选**：训练 → 排除训练重叠 → 打分 → 适用域 + Lipinski → 候选清单（可选骨架配额排序） | 仓库内 10203 条候选快照（无网络） |
 | `egfr_external` | 冻结模型的外部测定核验（含负结果） | 11 项 ChEMBL 测定快照 |
 | `redock` | DAPK1 5AUW × 槲皮素参考重对接 | RCSB、PubChem、Vina、Open Babel |
+| `md` | **短程分子动力学**：上传受体 PDB 与配体 SDF → 加氢、溶剂化、最小化、生产模拟 → RMSD / Rg / 面积上界 / 势能 + 轨迹入包 | OpenMM、RDKit |
 
 ## 关键性质（均有测试或实跑证据）
 
@@ -68,7 +69,7 @@ docker compose up --build              # api + worker，共享 studio-data 卷
 
 ```bash
 # V3（需要 conda ycg-v3 与 v3.bootstrap）
-python -m pytest v3/tests -q                       # 307 passed, 2 skipped
+python -m pytest v3/tests -q                       # 442 passed, 3 skipped
 
 # Pharm-Lab（独立仓库，需 matplotlib-venn / pyvis）
 cd ../pharm-lab && python -m unittest discover -s tests   # 13 tests, skipped=2
@@ -79,6 +80,38 @@ python v3/tests/stress_probe.py http://127.0.0.1:8000
 
 `tests/test_task_runtime.py` 在 Windows 跳过一项（无 POSIX SIGTERM）。
 
+- **取数策略集中**：`v3/dataservices.py` 负责缓存、按主机限流、有界重试与
+  来源/版本记录；`science.fetch_source` 委托它，八条路线因此共享同一套行为。
+  离线时只读缓存，缺缓存即报错并指出 URL。
+- **缓存可关闭**：`YCG_HTTP_CACHE=0`；离线开关 `YCG_OFFLINE=1`；
+  超时与重试仍由 `YCG_HTTP_TIMEOUT` / `YCG_HTTP_RETRIES` 覆盖。
+
+- **标识与警报**：`v3/entities.py` 统一化合物/靶点/结构/疾病标识，格式错误在边界抛出，
+  冲突、多候选与立体化学差异记入 `problems` 并随归档保存；`v3/alerts.py` 用 RDKit 内置
+  PAINS(480)/BRENK(105) 为 `screen` 候选加注，命中是复核理由、不是结论，也**不自动过滤**。
+
+### 成果导出
+每个归档附加 `report.docx`（摘要表 + 报告正文 + 结果表）与 `tables.xlsx`（每表一页，
+无表时回落为摘要页），作为 captures 保存：视图随渲染器版本变化，不参与逐位复算。
+缺 `python-docx`/`openpyxl` 时写入 `export-unavailable.txt` 说明缺哪个库。
+
+分子动力学另出 `tables/frames.csv`（逐帧 RMSD/回转半径/势能）与 `tables/rmsf.csv`
+（逐残基涨落），以及 `md-trajectory`、`md-rmsf` 两幅图。面积上界不画时间曲线——它
+只取决于原子组成。
+
+### 模型服务
+`v3/providers.py` 统一 DeepSeek / OpenAI / 本地 llama.cpp server（三者同为
+OpenAI chat-completions 协议）。选择顺序：`YCG_LLM_PROVIDER` → 有密钥的预设
+（deepseek 优先）→ 本地。每次调用写 `llm-ledger.jsonl`，`YCG_LLM_TOKEN_BUDGET`
+用尽即拒绝下一次调用。`GET /api/model` 返回当前 provider、工具权限与预算余额（不含密钥）。
+
+AI 仍只有提案权：注册表里没有 `execute` 权限，`describe_routes` 是唯一的只读工具，
+`propose_plan` 的结果必须经人工审核才能排队。
+
+### 对接引擎
+`redock` 路线支持 `engine=vina|smina` 与 `plip=true`。引擎由服务端实际探测，未安装则任务
+失败并列出已安装引擎；PLIP 缺失时记录「未做」并保留姿势与分数，不伪造相互作用表。
+
 ## 已知限制
 
 1. **外部数据源限速**：`raw.githubusercontent.com` 实测可达但可能 22–64 s，偶发
@@ -88,9 +121,25 @@ python v3/tests/stress_probe.py http://127.0.0.1:8000
 2. **单研究者定位**：无多租户鉴权；服务默认回环监听。
 3. **模型筛选用途未通过**：`egfr_external` 在阴性压力组校准后特异度 0，见
    [PHASE4.md](PHASE4.md)。该负结果被保留，未做美化。
-4. **对话式编排**：LLM 仅在 7 条受限路线中选择，不生成数值、不执行系统命令。
+4. **对话式编排**：LLM 仅在 8 条受限路线中选择，不生成数值、不执行系统命令。
+5. **MD 时间序列不参与逐位复算**：`tables/frames.csv` 与 `tables/rmsf.csv` 描述同一次运行
+   的过程，其数值坐在与终态相同的建模噪声上；小涨落的相对偏差可以超过任何有用的容差
+   （实测 10 ps 运行时 RMSF 偏差 31%）。因此这两份序列在复算策略里声明为不比较，
+   只有 `tables/observables.csv` 仍按 rel_tol 0.25 比较。
+6. **重对接复现类别**：`redock` 的受体制备由 Open Babel 质子化加氢，加氢坐标**不逐位复现**
+   （同输入两次制备 SHA-256 不同，1166 行差异全在氢坐标）。配体制备、9 个姿势与分数逐位
+   一致，因此只把 `docking/receptor.pdbqt` 排除在逐位比较之外并在归档里写明理由，其余成员
+   仍按 `byte-identical` 复算。另：最优 RMSD 由 Open Babel 版本决定（3.1.0 实测 0.7403 Å，
+   旧环境 3.2.1 记录 0.7389 Å），跨版本比较须说明制备工具差异。
+7. **MD 复现类别**：分子动力学路线声明为 `environment-dependent`。输入与参数逐项固定
+   （含加氢/溶剂化的随机种子），但 OpenMM 内置的加氢最小化不逐位复现：同参数复跑坐标
+   差异约 3e-4 Å，可能改变溶剂剔除数量（实测粒子数 7665 vs 7668）。离线复算因此只对
+   `tables/observables.csv` 做容差比较（rel_tol 0.25）并逐次上报实测偏差，不声称能复现
+   同一条轨迹；`summary.json` 记录每次的粒子数与残基数并标记为环境相关。
+8. **MD 配体状态**：Amber14 无小分子模板，OpenMM 力场无法读取 GAFF 参数，因此默认运行
+   是游离蛋白（apo）轨迹，`ligand_included` 与报告都明确标注；当前不提供结合态结论。
 
 ## 下一阶段
 
-见 [ROADMAP.md](ROADMAP.md)。当前优先：候选分子批量筛选路线、论文级图表导出、
-多用户鉴权评估。
+见 [ROADMAP.md](ROADMAP.md)。当前优先：MD 结合态参数化（GAFF 参数接入 OpenMM 力场）、
+候选分子批量筛选的适用域收紧、论文级图表导出、多用户鉴权评估。

@@ -102,8 +102,11 @@ def submit(key: str, plan: dict, reviewer: str, options: dict | None = None) -> 
         options = options or {}
         if plan["route"] == "redock":
             snapshot = options.get("structure_snapshot")
+            engine = options.get("engine", "vina")
             if (
-                set(options) != {"structure_snapshot"}
+                set(options) - {"structure_snapshot", "engine", "plip"}
+                or engine not in {"vina", "smina"}
+                or not isinstance(options.get("plip", False), bool)
                 or not c.execute(
                     "SELECT 1 FROM structures WHERE project=? AND snapshot=?",
                     (key, snapshot),
@@ -149,6 +152,28 @@ def submit(key: str, plan: dict, reviewer: str, options: dict | None = None) -> 
                     (key, options["candidates_sha"]),
                 ).fetchone():
                     raise ValueError("请先上传化合物库并确认其摘要")
+        elif plan["route"] == "omics":
+            if set(options) - {"batch_adjust"}:
+                raise ValueError("组学路线只接受 batch_adjust；表达矩阵与基因集由上传入口提供")
+            if "batch_adjust" in options and not isinstance(options["batch_adjust"], bool):
+                raise ValueError("batch_adjust 必须是布尔值")
+        elif plan["route"] == "md":
+            allowed = {"ps", "seed"}
+            if set(options) - allowed:
+                raise ValueError("分子动力学路线只接受 ps、seed")
+            if "ps" in options:
+                length = options["ps"]
+                if type(length) not in (int, float) or not 0 < length <= 100:
+                    raise ValueError("ps 必须是 0–100 之间的数值")
+            if "seed" in options:
+                seed = options["seed"]
+                if type(seed) is not int or not 0 <= seed <= 2**31 - 1:
+                    raise ValueError("seed 必须是 0 至 2^31-1 的整数")
+            for kind in ("md-receptor", "md-ligand"):
+                if not c.execute(
+                    "SELECT 1 FROM uploads WHERE project=? AND kind=?", (key, kind)
+                ).fetchone():
+                    raise ValueError("请先上传受体 PDB 与配体 SDF")
         elif options:
             raise ValueError("当前路线不接受附加计算参数")
         try:

@@ -52,6 +52,17 @@ def one() -> bool:
             from v3.structure_review import load
 
             sources = load(record["project_id"], options["structure_snapshot"])
+        elif record["approved_plan"]["route"] == "omics":
+            # The matrix and the group table live in the project store, not in
+            # the options. Without this the worker started with no sources and
+            # the route failed at run time with "需要上传 expression.csv".
+            from v3.omics_route import load_uploads as load_omics
+
+            sources = load_omics(record["project_id"])
+        elif record["approved_plan"]["route"] == "md":
+            from v3.md_route import load_uploads as load_md
+
+            sources = load_md(record["project_id"])
         elif record["approved_plan"]["route"] == "screen" and options.get("candidates_sha"):
             # A researcher-supplied library replaces the archived default deck.
             from v3.screen import load_candidates

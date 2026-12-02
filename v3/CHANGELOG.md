@@ -1,5 +1,234 @@
 # V3.0 P0 首轮
 
+## 论文级导出与 MD 时间序列 · 第十八轮（2026-12-02）
+
+§18 要求 Word/Excel 导出与 RMSD/RMSF/Rg 等曲线，而 MD 此前**只有终态标量**——一条
+轨迹只报最后一帧，看不出漂移，而漂移正是读者要找的东西。
+
+**MD 逐帧观测量（`v3/md.py`）**
+
+- 运行改为分块推进，每块结束后采样：`tables/frames.csv` 给 `time_ps`、骨架 RMSD、
+  回转半径、势能；`tables/rmsf.csv` 给逐残基 RMSF（实测 crambin 46 个 Cα，首值
+  `A:1:THR 0.002071 nm`）；
+- RMSF 在两帧以下返回空：单帧的 RMSF 恒为 0，看起来像"极其刚性"，那是假象；
+- 面积上界**不进入时间序列**：它只取决于原子组成，画成曲线是一条直线，会误导。
+
+**曲线（`v3/figures_md.py`）**：`md-trajectory`（三联：RMSD / Rg / 势能）与 `md-rmsf`
+各出 SVG/PDF/TIFF/PNG。图为 captures，不参与逐位复算。
+
+**Word / Excel（`v3/exports.py`）**
+
+- 每个归档附加 `report.docx`（摘要键值表 + 报告正文 + 结果表）与 `tables.xlsx`
+  （每表一页，冻结首行；无表路线回落为摘要页）；
+- 缺库时写 `export-unavailable.txt` 说明缺哪个库与安装命令——静默没有 Word 文件比
+  说明原因更糟；
+- 表格超 200 行/30 列会截断并在文件中写明"完整数据见同名 CSV"，避免撑破归档限额；
+- 同输入字节稳定（无时间戳/随机 id），测试用 python-docx / openpyxl 重新打开验证，
+  不是只看"字节非空"。
+
+**复算策略随之调整（据实）**：`tables/frames.csv` 与 `tables/rmsf.csv` 在 MD 的复算
+策略里声明为不比较——它们的数值坐在与终态相同的建模噪声上，小涨落的相对偏差会超过任何
+有用容差（实测 10 ps 时 RMSF 偏差 31%）。终态观测量表仍按 rel_tol 0.25 比较。
+
+**新增依赖**：`python-docx`、`openpyxl`（conda-forge 实装），已写入 requirements 与
+THIRD_PARTY_NOTICES。
+
+**未做**：Venn 图。归档里只有交集表，没有交集两侧的集合级表；画出来会是估计。需要在
+交集路线补 `tables/target_sets.csv` 后再画——已记入 GAPS，不假装完成。
+
+**测试**：新增 `test_exports.py` 12 项；全量 **442 passed / 3 skipped**。
+
+## 模型层抽象 · 第十七轮（2026-12-02）
+
+§11 要求统一的 Provider 接口、工具注册表与成本预算。此前是一段内联的
+`requests.post`：单一端点、单一工具、只有 `max_tokens` 一个上限。
+
+**新增 `v3/providers.py`**
+
+- 三家预设（DeepSeek / OpenAI / 本地 llama.cpp）——三者同为 OpenAI chat-completions
+  协议，模块里如实写明，不假装三套协议；
+- 选择顺序固定且可报出：`YCG_LLM_PROVIDER` → 有密钥的预设（deepseek 优先）→ 本地；
+  显式写了不存在的名字是**错误**，不静默回退；
+- 每次调用追加一行 `llm-ledger.jsonl`（provider/模型/purpose/prompt/completion/total/
+  累计/预算），`YCG_LLM_TOKEN_BUDGET`（默认 200k）用尽即拒绝下一次调用；
+- `describe()` 只报"有没有密钥"，密钥不出现在任何返回体里（有测试断言）。
+
+**新增 `v3/toolregistry.py`**
+
+- 注册表 + 权限模型：`read`（只读，可在对话中执行）与 `propose`（产出待审核决定），
+  **没有 `execute`**；非只读工具在对话中被请求即拒绝；
+- schema 由注册表生成，模型看到的工具列表与执行时的白名单同源；
+- 已注册两个：`describe_routes`（返回真实路线，让模型不必猜）与 `propose_plan`。
+
+**`planner.propose` 重构为有界工具循环**
+
+- 最多 3 轮：模型可以先用只读工具，再出计划；超过轮次直接失败，不无限重试；
+- 只读工具的结果以 `tool` 消息回灌，测试断言第二轮请求里确实带上了它；
+- 返回值新增 `provider`、`ledger`、`rounds`、`read_tool_calls`，便于归档与审计。
+
+**新增 `GET /api/model`**：当前 provider、工具及其权限、单次上限、预算余额与已花费。
+
+**测试**：新增 `test_llm_layer.py` 20 项；全量 **430 passed / 3 skipped**。
+
+**未复测**：本会话没有 API 密钥，无法重跑真实联网工具调用（P0-09）。离线路径已覆盖，
+真实调用需在有密钥的环境复验，这一点记在台账里，不当作已通过。
+
+## 对接引擎与 PLIP 接线 · 第十六轮（2026-12-02）
+
+差距台账里 Smina 与 PLIP 是「已实现、无路线调用」。本轮把它们接进 `redock`，并借这次
+真实运行发现两件必须记录的事实。
+
+**接线**
+
+- `redock` 新增 `engine`（`vina` / `smina`）与 `plip` 两个选项，`Options` 严格校验，
+  `store` 只放行这两个键；
+- 引擎由 `docking.available_engines()` 实际探测：未安装则任务失败并列出已安装引擎，
+  **不换引擎冒充**；smina 走 `docking.dock`，vina 保留原有 `vina_worker` 路径不动；
+- `plip=true` 用共晶配体作对照跑 PLIP；缺失时记录原因与回退，不伪造相互作用表；
+- 前端增加引擎下拉与 PLIP 复选，参数随审核请求下发。
+
+**真实运行（实测）**
+
+```
+engines installed: ['vina']
+status: complete | 复算通过
+engine: vina | version: AutoDock Vina v1.2.5
+poses: 9 | best rmsd: 0.7403 Å
+PLIP: 未获得（服务器未安装 PLIP，未做相互作用分析）；姿势与分数仍然可用
+```
+
+**两个必须记录的事实**
+
+1. **本机 `obabel` 原本是坏的**：PATH 上的 `obabel.exe` 是 anaconda base 的 shim，目标
+   二进制缺失（WinError 2），重对接必然失败。已在 `ycg-v3` 环境实装 conda-forge
+   Open Babel 3.1.0（`%CONDA_PREFIX%\Libraryin`），并验证可转换。
+2. **受体制备不逐位复现**：同一 5AUW 输入两次制备的 `receptor.pdbqt` SHA-256 不同，
+   1166 行差异**全在加氢坐标**；配体制备、姿势与分数逐位一致。因此 `archive` 为 redock
+   声明：仅 `docking/receptor.pdbqt` 不参与逐位比较（理由写入归档），其余成员仍按
+   `byte-identical` 复算。同时记录：最优 RMSD 随 Open Babel 版本变化
+   （3.1.0 实测 0.7403 Å；旧环境 3.2.1 记录 0.7389 Å），跨版本比较须说明制备差异。
+
+**顺带修掉的导入缺陷**：`redocking.py` 在导入期依赖 `lab`（靠先导入 `science` 才在
+`sys.path` 上），任何直接导入都会 `ModuleNotFoundError`。已改为在用到处导入，并把手
+文件上限改为本地常量。
+
+**测试**：新增 `test_redock_engine.py` 5 项（未知引擎、缺引擎不替代、快照不一致、
+选项白名单、引擎白名单）；全量 **410 passed / 3 skipped**。
+
+## 实体标识与结构警报 · 第十五轮（2026-12-02）
+
+差距台账里 §10 的统一实体标识与 §09 的 PAINS/Brenk 是两项空白。它们都不需要新的外部
+依赖（RDKit 自带 InChIKey 与两个滤器），因此一起做实，并且都接到路线上，不做成只能被
+自己测试调用的模块。
+
+**新增 `v3/entities.py`（§10）**
+
+- 四类记录：化合物（canonical/isomeric SMILES、InChIKey、PubChem CID、ChEMBL 分子）、
+  靶点（基因符号、UniProt、ChEMBL 靶点、Entrez、Ensembl、物种、靶点类型）、
+  结构（PDB、链、来源、分辨率、配体、口袋）、疾病（DOID/EFO/MONDO）；
+- 格式在边界校验：InChIKey 正则、UniProt（含 isoform）、Ensembl、DOID/EFO/MONDO、PDB；
+  分辨率 ≤0 直接拒绝，>3.5 Å 记 `quality`；
+- 跨库交叉核对：给的 InChIKey 会用 RDKit 从 SMILES 重算。连接性不同 → `conflict`；
+  连接性相同而立体化学不同 → `stereo`。这正是「只比字符串」会漏掉的那类错误；
+- 多候选不拍平：两个 UniProt 记 `ambiguous` 并列出全部，不当成「第一个」；
+- `same_entity` 只按标识判定；只有名称时返回 `None`，绝不返回 `True`；
+- 接线：`target`/`herb_disease` 路线把身份写入 `reference.json` 与 `summary.json`，
+  有问题时报告追加「标识核对提示」。实跑归档可见 EGFR / P00533 / CHEMBL203 / 1956
+  与槲皮素 `REFJWTPEDVJJIY-UHFFFAOYSA-N`（connectivity `REFJWTPEDVJJIY`）。
+
+**新增 `v3/alerts.py`（§09）**
+
+- RDKit 内置 PAINS（480 条）与 BRENK（105 条），离线可复现；
+- 三个明确的不做：**不把命中当结论**（文本里写明是复核理由）、**不把解析失败当干净**
+  （`parsed=false`、`alert_count=null`、`clean=null`）、**不静默过滤**（只标注）；
+- 接线：`screen` 路线逐候选加 `alerts` 与 `alert_count`，summary 记 `structural_alerts`
+  （含 `scanned/flagged/clean/unparsed/hits_per_catalog` 与口径说明），报告写出命中数；
+  前端候选表增加「结构警报」列。实跑 800 候选：739 命中、61 干净、0 无法解析
+  （BRENK 996 次、PAINS 50 次）。
+
+**测试**：新增 `test_entities.py` 31 项、`test_alerts.py` 8 项、`test_identity_route.py`
+1 项（路线级，防接线回退）；全量 **405 passed / 3 skipped**（83.92 s）。
+
+## 数据访问层 · 第十四轮（2026-12-02）
+
+原指令 §10 要求数据库服务具备超时、限流、重试、缓存、版本记录与来源记录。此前只有
+内联在 `science.fetch_source` 里的超时与重试，其余四处没有，且每条路线各自决定取数
+行为。本轮把这些策略收到一处，并建立差距台账。
+
+**新增 `v3/dataservices.py`**
+
+- **内容寻址缓存**：响应按 `url + 排序后的参数` 的 SHA-256 落盘，工作区内的
+  `http-cache/` 保存原始字节与元数据；复跑与离线复算读到的是**当初用过的那份字节**，
+  不是「现在再取一次、可能已经变了」的响应；
+- **按主机限流**：每个来源声明最小请求间隔（批量导出 2 s、标识查询 0.5 s），
+  避免四十个标识变成一秒四十个请求；
+- **有界重试**：超时、连接错误、429 与 5xx 退避重试；**404 之类的永久错误原样抛出**，
+  不重试也不用新异常掩盖原因（既有契约测试仍通过）；
+- **来源与版本记录**：每份文档带 `url`、`method`、`params`、`retrieved_utc`、
+  `sha256`、`bytes`、`source`、`attempts`、`elapsed_s`、`cache`，以及 ETag /
+  Last-Modified 归一化后的 `version`；
+- **离线语义**：`YCG_OFFLINE=1` 或显式离线时只读缓存，缺缓存即报错并指出缺哪个 URL，
+  不联网补取、不用替代数据继续；
+- `YCG_HTTP_CACHE=0` 可关闭缓存；`YCG_HTTP_TIMEOUT` / `YCG_HTTP_RETRIES` 仍照旧生效。
+
+`science.fetch_source` 保留为路线调用的接缝，内部委托该服务，返回的 `(raw, meta)`
+契约不变——因此八条路线全部获得缓存与限流，无需逐条改动。
+
+**差距台账**：新增 [GAPS.md](GAPS.md)，按原指令章节列出未实现项与核实方式（GNN、
+PAINS/Brenk、SHAP、药效团/UMAP/Butina/MCS、LSTM、KNIME、模型卡、统一实体标识、
+EFO/MONDO/Ensembl、provider 抽象、8 个角色、语义检索、GSEA、前端中心化、
+Word/Excel、Venn/GSEA/RMSF 曲线）。其中 Smina / 批量对接 / PLIP 更正为
+**已实现并有测试、但没有任何路线调用**，而不是「未实现」。
+
+**测试**：新增 `test_dataservices.py` 17 项（缓存命中不联网、跨客户端复用、
+参数进键、二进制往返、TTL 过期、离线缺缓存拒绝、瞬时错误退避重试、永久错误不重试、
+429 重试、限流间隔、异主机不延迟、元数据字段齐全、来源映射、`fetch_source` 接线）；
+全量 **365 passed / 3 skipped**（70.67 s）。
+
+## 分子动力学路线 · 第十三轮（2026-12-02）
+
+第 04 节主线的第 12 步（分子动力学及结合自由能估算）此前只有文档与旧模块，V3 主线没有
+可执行的路线；上传驱动的两条路线（omics / md）虽然单元测试通过，却**无法从工作站运行**。
+本轮把这两件事一起做实，并修掉过程中暴露的三个真实缺陷。
+
+**新增：`md` 路线**（`v3/md.py`、`v3/md_route.py`）
+
+- 上传受体 PDB 与配体 SDF（`POST /api/projects/{key}/md-files`），上传时即解析校验，
+  不可用的结构在排队前被 422 拒绝；
+- OpenMM 8.6.1 加氢、溶剂化、能量最小化、生产模拟（PME + HBonds + Langevin 中间积分器），
+  记录力场、水模型、非键方法、约束、摩擦、步长、温度、种子、计算平台与引擎版本；
+- 观测量：骨架 RMSD、回转半径、**表面可及面积上界**（孤立球加和，字段名与报告都写明
+  不是 Shrake-Rupley SASA）、势能；真实 DCD 轨迹连同 SHA-256 入包；
+- 湿实验交接口径不变：命题带否证条件，`signed_by_platform` 恒 false。
+
+**修复的三个真实缺陷**
+
+| 缺陷 | 表现 | 处理 |
+|---|---|---|
+| Worker 从不装载上传文件 | omics/md 从界面提交必然 `failed`，报文「需要上传 expression.csv」 | `worker.py` 在对应路线装载项目库中的上传件；新增经 API 的回归用例 |
+| 配体体系被静默丢弃 | `build_system` 在配体分支建好体系后又用溶剂化前的拓扑重建一次 | 只在溶剂化后建一次体系 |
+| 外部 `obabel` 依赖脆弱 | PATH 上的 shim 指向缺失目标，转换以 WinError 2 失败 | 改为进程内 RDKit 转换，并记录 RDKit 版本 |
+
+**科学标注修正**
+
+- 参数 `ns` 实际以 ps 计，报告却写「ps」——改名为 `ps`，避免单位错标；
+- 表面可及面积是孤立球加和上界，原字段名 `sasa_nm2` 会被读成真实 SASA——改名
+  `sasa_upper_bound_nm2`，报告与方法说明同步；
+- MM-GBSA 估算极性项未计算，原实现把面积标成 kJ/mol 且帧数由调用方声明——改为按实际
+  传入帧计数、面积乘已声明的表面张力系数、极性项与总数保持为空；
+- 报告与限制里保留：短时轨迹不证明复合物稳定，也不给结合自由能。
+
+**复现类别声明**
+
+加氢内置最小化在 OpenMM 8.6.1 上不逐位复现（同参复跑坐标差约 3e-4 Å，实测粒子数
+7665 / 7668）。路线因此声明 `environment-dependent`：归档复算只比较观测量表
+（`rel_tol=0.25`），实测偏差逐次写入结果，`trajectory.dcd` 等成员标注为未复算。容差与
+理由都写在路线里，读者能看到数字和它的来源。
+
+**测试**：V3 **348 passed / 3 skipped**（本轮 67.22 s）；新增 `test_md.py` 28 项、
+`test_md_route.py` 9 项、`test_upload_routes.py` 4 项。此前那个「自己抛错再自己断言」
+的假 MM-GBSA 测试被替换为真正让模块拒绝空拓扑的用例。
+
 ## 竞争假设轮 · 第十二轮（2026-12-02）
 
 第 04 节主线的第 3 步（科学假设构建）此前只能产出「一条命题 + 一个否证条件」，

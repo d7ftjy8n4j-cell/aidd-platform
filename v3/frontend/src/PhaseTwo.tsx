@@ -1,6 +1,7 @@
 import React from 'react'
 export type Structure = {snapshot:string,hashes:Record<string,string>,pdb:string,chain:string,uniprot:string,cid:number,reference:string,center:number[],size:number[],seed:number}
-export type Settings = {ppi_min?:number,background?:string,structure_snapshot?:string,max_screen?:number,top_k?:number,ro5_only?:boolean,ranking?:string,search_term?:string,page_size?:number}
+export type Settings = {ppi_min?:number,background?:string,structure_snapshot?:string,max_screen?:number,top_k?:number,ro5_only?:boolean,ranking?:string,search_term?:string,page_size?:number,ps?:number,seed?:number,engine?:string,plip?:boolean}
+export type MDSummary = {openmm_version?:string,platform?:string,rdkit_version?:string,n_particles?:number,n_residues?:number,steps?:number,backbone_rmsd_nm?:number,radius_of_gyration_nm?:number,sasa_upper_bound_nm2?:number,energy_kj_per_mol?:number,ligand_included?:boolean,ligand_note?:string,trajectory?:{sha256:string,bytes:number},reproducibility?:{class:string,note:string,relative_tolerance:number,compared_member:string}}
 
 export function NetworkSettings({score,background,onScore,onBackground}:{score:number,background:string,onScore:(v:number)=>void,onBackground:(v:string)=>void}){
   return <fieldset><legend>网络与富集参数</legend>
@@ -26,6 +27,33 @@ export function ScreenSettings({maxScreen,topK,ro5Only,ranking,onMaxScreen,onTop
     </select></label>
     <p><small>骨架配额模式下每个骨架先保底 1 个名额，其余按 n^0.5 加权；报告会给出相对纯分数排序的平均分代价。</small></p>
   </fieldset>
+}
+export function MDSettings({ps,seed,receptor,ligand,onPs,onSeed,onUpload,busy}:{ps:number,seed:number,receptor:string|null,ligand:string|null,onPs:(v:number)=>void,onSeed:(v:number)=>void,onUpload:(kind:'receptor'|'ligand',file:File)=>void,busy:boolean}){
+  return <fieldset><legend>分子动力学输入</legend>
+    <label>受体结构（PDB，≤5 MiB）<input type="file" accept=".pdb,.ent" disabled={busy} onChange={e=>{const f=e.target.files&&e.target.files[0];if(f)onUpload('receptor',f)}}/></label>
+    <p><small>已上传受体：{receptor?receptor.slice(0,12)+'…':"未上传"}</small></p>
+    <label>配体结构（SDF，须含三维坐标）<input type="file" accept=".sdf,.mol" disabled={busy} onChange={e=>{const f=e.target.files&&e.target.files[0];if(f)onUpload('ligand',f)}}/></label>
+    <p><small>已上传配体：{ligand?ligand.slice(0,12)+'…':"未上传"}</small></p>
+    <label>模拟时长（ps，0–100）<input type="number" min={0.01} max={100} step={0.01} value={ps} onChange={e=>onPs(Number(e.target.value))}/></label>
+    <label>随机种子（整数）<input type="number" min={0} step={1} value={seed} onChange={e=>onSeed(Number(e.target.value))}/></label>
+    <p><small>Amber14 没有小分子模板：配体若无法参数化，轨迹只描述游离蛋白，结果会明确标注。短时轨迹不证明复合物稳定，也不给出结合自由能；表面可及面积给出的是上界。</small></p>
+  </fieldset>
+}
+export function MDResults({summary}:{summary:MDSummary}){
+  const rows:[string,string][] = [
+    ["模拟时长", summary.steps!==undefined?`${summary.steps} 步`:''],
+    ["体系粒子 / 残基", summary.n_particles!==undefined?`${summary.n_particles} / ${summary.n_residues}`:''],
+    ["骨架 RMSD（nm）", summary.backbone_rmsd_nm!==undefined?summary.backbone_rmsd_nm.toFixed(4):''],
+    ["回转半径（nm）", summary.radius_of_gyration_nm!==undefined?summary.radius_of_gyration_nm.toFixed(4):''],
+    ["表面可及面积上界（nm²）", summary.sasa_upper_bound_nm2!==undefined?summary.sasa_upper_bound_nm2.toFixed(1):''],
+    ["引擎", [summary.openmm_version,summary.platform].filter(Boolean).join(' · ')],
+  ]
+  return <div className="mdview"><h3>分子动力学观测量</h3>
+    <div className="metrics">{rows.filter(r=>r[1]).map(([k,v])=><div key={k}><small>{k}</small><b>{v}</b></div>)}</div>
+    <p><b>配体状态</b>　{summary.ligand_included?'配体已并入体系':'未含配体'}　<small>{summary.ligand_note}</small></p>
+    <p><b>复现类别</b>　{summary.reproducibility&&summary.reproducibility.class}　<small>{summary.reproducibility&&summary.reproducibility.note}</small></p>
+    {summary.trajectory&&<p><small>轨迹 trajectory.dcd · {summary.trajectory.bytes} 字节 · <code>{summary.trajectory.sha256}</code></small></p>}
+  </div>
 }
 export function DataTable({title,rows,columns}:{title:string,rows:Record<string,unknown>[],columns:[string,string][]}){
   if(!rows.length)return null

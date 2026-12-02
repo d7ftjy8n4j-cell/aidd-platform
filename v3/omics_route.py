@@ -33,11 +33,27 @@ def analyze(state, options, progress, encoded, captures=None):
     qc = om.quality_control(frame, groups)
     normalised = om.normalise(frame, data_type)
 
+    batch_report = None
+    if (options or {}).get("batch_adjust"):
+        progress("按批次去加性偏移（不是 ComBat，诊断写入结果）")
+        normalised, batch_report = om.batch_center(normalised, batches)
+
     progress("主成分分析")
     pca_result = om.pca(normalised)
 
     progress("差异表达检验" + ("（计数矩阵将被拒绝）" if data_type == "counts" else ""))
     table = om.differential(normalised, groups, data_type)
+
+    gsea_table, gsea_meta = None, {
+        "available": False,
+        "reason": "未提供 GMT 基因集，未做 GSEA；平台不自带基因集库",
+    }
+    if "genesets.gmt" in sources:
+        progress("按研究者提供的 GMT 基因集做 preranked GSEA")
+        sets = om.parse_gmt(sources["genesets.gmt"][0])
+        gsea_table, gsea_meta = om.gsea(table, sets)
+        gsea_meta["available"] = True
+        gsea_meta["source_sha256"] = sources["genesets.gmt"][1].get("sha256")
 
     progress("与网络药理学靶点集合交叉")
     targets = (options or {}).get("targets") or []
@@ -63,9 +79,12 @@ def analyze(state, options, progress, encoded, captures=None):
             "test": "Welch t（两组，等方差不假定）",
         },
         "target_cross": cross,
+        "batch_adjustment": batch_report,
+        "gsea": gsea_meta,
         "source_sha256": {
             "expression.csv": matrix_meta.get("sha256"),
             "samples.csv": groups_meta.get("sha256"),
+            "genesets.gmt": (sources.get("genesets.gmt") or (None, {}))[1].get("sha256"),
         },
         "evidence_level": "omics",
         "limitations": [
@@ -76,7 +95,12 @@ def analyze(state, options, progress, encoded, captures=None):
         ],
     }
 
-    outputs = {
+    outputs = {}
+    if gsea_table is not None:
+        outputs["tables/gsea.csv"] = gsea_table.to_csv(
+            index=False, lineterminator=chr(10)
+        ).encode()
+    outputs.update({
         "summary.json": encoded(summary),
         "tables/differential.csv": table.to_csv(index=False, lineterminator="\n").encode(),
         "tables/pca.csv": (
@@ -105,7 +129,7 @@ def analyze(state, options, progress, encoded, captures=None):
             + "\n"
         ).encode(),
         "report.md": _report(summary, table, cross).encode("utf-8"),
-    }
+    })
     doc = _handoff(outputs, summary, table, cross)
     outputs["handoff.json"] = encoded(doc)
 
@@ -131,8 +155,19 @@ def load_uploads(project_id):
     from v3 import store
 
     sources = {}
-    for name, kind in (("expression.csv", "expression"), ("samples.csv", "samples")):
-        raw, meta, sha = store.upload(project_id, kind)
+    for name, kind, required in (
+        ("expression.csv", "expression", True),
+        ("samples.csv", "samples", True),
+        # Gene sets are optional: without them the route reports that GSEA was
+        # not run instead of substituting a library it does not own.
+        ("genesets.gmt", "genesets", False),
+    ):
+        try:
+            raw, meta, sha = store.upload(project_id, kind)
+        except ValueError:
+            if required:
+                raise
+            continue
         sources[name] = (
             raw,
             {
@@ -177,6 +212,25 @@ def _report(summary, table, cross):
         "",
         "**限制**：" + "；".join(summary["limitations"]) + "。",
     ]
+    batch = summary.get("batch_adjustment")
+    if batch:
+        lines.append(
+            "批次处理："
+            + batch["method"]
+            + "；"
+            + batch["not"]
+            + f"；参与批次 {batch['batches_used']}。"
+        )
+    gsea = summary.get("gsea") or {}
+    if gsea.get("available"):
+        lines.append(
+            f"GSEA（preranked，{gsea['permutations']} 次置换，种子 {gsea['seed']}）："
+            f"输入 {gsea['gene_sets_input']} 个基因集，可检验 {gsea['gene_sets_tested']} 个，"
+            f"跳过 {gsea['skipped']}。{gsea['note']}"
+        )
+    else:
+        lines.append("GSEA：" + (gsea.get("reason") or "未做"))
+
     return "\n".join(lines)
 
 

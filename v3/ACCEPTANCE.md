@@ -11,7 +11,7 @@
 | 通过（含已记录的环境/范围限制） | 2（P0-01 联网契约、P0-22 多租户） |
 | 未通过 | 0 |
 
-测试总量（当前主线）：V3 **307**（2 项需 vina/smina 的实跑用例在本机跳过）+ 压力探针 **10 项断言**。Legacy **76** 为收口前
+测试总量（当前主线）：V3 **348 passed / 3 skipped**（本轮实测 67.22 s；跳过项为 OpenMM 缺失路径与 vina 实跑用例）+ 压力探针 **10 项断言**。Legacy **76** 为收口前
 最后一次实测，随 Streamlit 平台一并移出主线（代码保留在标签 `legacy-v2-final`）；
 Pharm **13** 在其独立仓库中运行。
 
@@ -33,7 +33,7 @@ Pharm 带联网开关（`PHARM_LIVE_SOURCES=1`）完整运行 **13 tests OK（11
 | 08 靶点专属训练与预测 | **通过** | 1328 训练 / 278 测试，骨架交集 0，ROC-AUC 0.8768，平衡准确率 0.5500；`model_id` 与 PHASE4 冻结模型一致 |
 | 09 真 LLM 工具调用 | **通过** | DeepSeek `deepseek-flash` / `deepseek-v4-pro` 均返回 `propose_plan`；usage 与原始 tool_call 随项目归档 |
 | 10 问题→可审核计划 | **通过** | 自然语言 → LLM 计划（1374 tokens，reasoning 683）→ 人工审核 → 真实计算 → 复算通过 |
-| 11 跨模块流转 | **通过** | TCMSP → UniProt → Hetionet → ChEMBL → RDKit 描述符，同一证据包内串联 |
+| 11 跨模块流转 | **通过** | TCMSP → UniProt → Hetionet → ChEMBL → RDKit 描述符，同一证据包内串联；上传驱动路线（omics / md）经 API + 真实 Worker 端到端跑通 |
 | 12 对接 | **通过** | Vina 1.2.5 实跑，9 姿势，最佳重原子 RMSD **0.7389 Å**；口袋中心与 pharm-lab README 逐位一致；`native/run.log` 保留 |
 | 13 任务生命周期 | **通过** | 提交/查询/取消/失效/重启恢复均有测试；实测取消返回 200 且到达 `cancelled` |
 | 14 证据追溯 | **通过** | 逐文件摘要 + 原始输入 + 审核记录；同一 ZIP 的哈希不等于外部数字签名（已在文档说明） |
@@ -42,7 +42,7 @@ Pharm 带联网开关（`PHARM_LIVE_SOURCES=1`）完整运行 **13 tests OK（11
 | 17 湿实验交接 | **通过** | 6/6 路线产出 `ycg-handoff/1`；每条命题带 `falsifier`；`signed_by_platform` 恒 false；证据绑定可复算 |
 | 18 实验数据回流 | **通过** | R `sleep` 配对检验 1.58 / CI [0.700114, 2.459886]（与 R 一致）；离线复算一致；错误父包被拒 |
 | 19 报告与结果一致 | **通过** | `report.md` 与 `summary.json` 同源生成；复算后逐字节一致 |
-| 20 回归与新增测试 | **通过** | V3 96 / Legacy 76 / Pharm 13；跨仓库 AppTest 时序脆弱性已修（18 处显式 timeout） |
+| 20 回归与新增测试 | **通过** | V3 **348 passed / 3 skipped** / Legacy 76 / Pharm 13；新增 MD 引擎与路线用例、上传路线 Worker 回归用例 |
 | 21 故障处理与容量 | **通过** | 32 并发 p95 0.844 s；8 并发 approve 恰好 1×201 + 7×409；385 KB CSV 被 422；超时可配置 + 重试；永久错误不重试 |
 | 22 安全与数据隔离 | **通过（范围说明）** | 回环监听 + TrustedHost + 本地变异头 + 路径遍历防护 + 归档白名单；24 项加固测试；**无多租户**，定位单研究者本地部署 |
 | 23 原创性与许可 | **通过** | [LICENSING.md](../../docs/LICENSING.md)；V1/V2/Pharm-Lab/V3 边界清晰；待确认项显式标注；未宣称组委会认可 |
@@ -63,6 +63,14 @@ Pharm 带联网开关（`PHARM_LIVE_SOURCES=1`）完整运行 **13 tests OK（11
    不能写数据库；计划必须经人工签署后才可执行。
 5. **数据库版本敏感**：交集基因数、网络边数、富集条目均依赖所选快照版本、阈值与背景，
    跨版本比较需说明差异来源。
+6. **MD 不是逐位可复现**：分子动力学路线声明 `environment-dependent`。输入、参数与随机
+   种子全部固定，但 OpenMM 的加氢内置最小化不逐位复现，同参数复跑坐标差约 3e-4 Å，
+   足以改变溶剂剔除数量（实测粒子数 7665 / 7668）。离线复算只比较观测量表，
+   容差 `rel_tol=0.25`，实测偏差逐次写入结果；不做逐位复现的主张。该路线默认运行游离
+   蛋白（Amber14 无小分子模板），`ligand_included=false` 写进报告。
+7. **上传驱动路线曾无法运行**：本轮发现 omics 与 md 的上传文件从未被 Worker 装载，
+   界面提交必然失败（`ValueError: 组学路线需要上传 expression.csv`）。已修复并新增经
+   公共接口的回归用例；此前仅手工构造 `sources` 的单元测试看不到这个缺陷。
 
 ## 四、历史阶段记录
 
@@ -72,7 +80,8 @@ Pharm 带联网开关（`PHARM_LIVE_SOURCES=1`）完整运行 **13 tests OK（11
 - 四轮本机复核：[ROUND1](../docs/ROUND1-VERIFICATION.md) ·
   [ROUND2](../docs/ROUND2-VERIFICATION.md) ·
   [ROUND3](../docs/ROUND3-VERIFICATION.md) ·
-  [ROUND4](../docs/ROUND4-VERIFICATION.md)
+  [ROUND4](../docs/ROUND4-VERIFICATION.md) ·
+  [ROUND5](../docs/ROUND5-VERIFICATION.md)
 
 ## 五、许可
 
