@@ -605,7 +605,9 @@ def analyze(state, csv, options, progress, encoded, captures=None):
         "不得用于自动决策。对接与实验验证须另行进行。",
     ]
     outputs["report.md"] = "\n".join(x for x in lines if x).encode()
-    outputs["handoff.json"] = encoded(_handoff(outputs, summary, shortlist))
+    doc = _handoff(outputs, summary, shortlist)
+    ho.attach_levels(outputs, doc)
+    outputs["handoff.json"] = encoded(doc)
 
     if captures is not None:
         from v3 import figures
@@ -635,6 +637,7 @@ def _handoff(outputs, summary, shortlist):
                     else "若候选与该库随机抽样的活性比例无差异，则模型的排序价值未被证实，本命题被否定。"
                 ),
                 "tables/screen_shortlist.csv",
+                levels=["ml_prediction", "database"],
             ),
             ho.proposition(
                 "H2",
@@ -642,12 +645,14 @@ def _handoff(outputs, summary, shortlist):
                 f"本次域内覆盖率 {summary['in_domain_ratio']:.1%}。",
                 "若域内外分子的实测活性比例无差别，则适用域没有筛选价值，本命题被否定。",
                 "tables/screen_predictions.csv",
+                levels=["ml_prediction"],
             ),
             ho.proposition(
                 "H3",
                 f"通过 Lipinski 过滤的 {summary['shortlist_n']} 个候选在保持活性的同时具备可接受的成药性。",
                 "若实测显示这些分子存在严重渗透性或代谢问题，则成药性判断不成立，本命题被否定。",
                 "tables/screen_shortlist.csv",
+                levels=["ml_prediction"],
             ),
         ],
         [

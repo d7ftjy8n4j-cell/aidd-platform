@@ -221,6 +221,7 @@ def trained_handoff(output, metrics, model_id):
             f"平均精确率 {metrics['average_precision']:.4f}。",
             "若独立新骨架样本上的排序指标接近随机（0.5），则排序能力未被证实，本命题被否定。",
             "summary.json",
+            levels=["ml_prediction"],
         ),
         ho.proposition(
             "H2",
@@ -228,12 +229,14 @@ def trained_handoff(output, metrics, model_id):
             f"留出集含 {pos} 个阳性与 {neg} 个阴性，阴性被正确判定 {specificity}。",
             "若补充真实阴性样本后平衡准确率仍不高于 0.5，则该阈值不可用于筛选，本命题被否定。",
             "tables/model_membership.csv",
+            levels=["ml_prediction"],
         ),
         ho.proposition(
             "H3",
             "本次单次骨架留出（骨架交集为 0）能代表该模型在真实化学空间中的泛化程度。",
             "若换用不同骨架切分或前瞻样本后性能显著下降，则单次留出高估了泛化，本命题被否定。",
             "tables/model_membership.csv",
+            levels=["ml_prediction"],
         ),
     ]
     assays = [
@@ -296,6 +299,7 @@ def target_handoff(output, route, summary, ic50_nM):
             f"本次存档记录为 IC50 {ic50_nM:g} nM（来源见 activities.csv）。",
             "若独立测定在可比条件下给出与存档记录不一致且超出区间估计的响应，则本命题被否定。",
             "reference.json",
+            ["database", "biochem"],
         ),
     ]
     if route == "herb_disease":
@@ -305,6 +309,7 @@ def target_handoff(output, route, summary, ic50_nM):
                 "在疾病相关体系中呈现一致的变化方向。",
                 "若交集靶点在实验体系中的变化方向彼此矛盾或与对照无差异，则本命题被否定。",
                 "tables/intersection.csv",
+                ["database"],
             )
         )
     statements.append(
@@ -312,6 +317,7 @@ def target_handoff(output, route, summary, ic50_nM):
             "参考物的结构身份（PubChem CID 5280343 与完整 InChIKey 一致）足以支撑其靶点归属。",
             "若更高分辨的结构或手性分析显示该 InChIKey 对应混合物或不同立体异构体，则本命题被否定。",
             "reference.json",
+            ["database"],
         )
     )
     propositions = [
@@ -498,7 +504,11 @@ def run(
             f"模型 SHA-256 为 {model_id}。逐分子划分及预测见 tables/model_membership.csv。"
             "单次骨架留出只验证同一历史快照中的结构划分。"
         ).encode()
-        output["handoff.json"] = encoded(trained_handoff(output, metrics, model_id))
+        from v3 import handoff as ho
+
+        doc = trained_handoff(output, metrics, model_id)
+        ho.attach_levels(output, doc)
+        output["handoff.json"] = encoded(doc)
         return output
     if route == "screen":
         from v3.screen import analyze as screen_analyze
@@ -579,7 +589,10 @@ def run(
         descriptor_count=len(feats),
     )
     output["summary.json"] = encoded(summary)
-    output["handoff.json"] = encoded(target_handoff(output, route, summary, value))
+    from v3 import handoff as ho
+
+    doc = target_handoff(output, route, summary, value)
+    output["handoff.json"] = encoded(doc)
     lines = ["# 科研结果 · 待作者审核", ""]
     if route == "herb_disease":
         lines += [
@@ -594,4 +607,5 @@ def run(
         "这些输入支持靶点关联及参考物身份的核查。活性数值来自历史数据库记录，须回查原 assay。药材内含量、人体暴露和疾病疗效均待独立研究。",
     ]
     output["report.md"] = "\n".join(lines).encode()
+    ho.attach_levels(output, doc)
     return output

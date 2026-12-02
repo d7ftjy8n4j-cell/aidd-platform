@@ -22,6 +22,37 @@ ROUTES = frozenset(
 )
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
+# Evidence levels, ordered from weakest to strongest. A handoff states which
+# kind of evidence backs each proposition so a reader never has to guess, and so
+# that levels are never summed into a single claim of truth: a database
+# association plus a docking pose is still a computational argument, not a
+# demonstrated effect.
+EVIDENCE_LEVELS = (
+    "literature",      # 文献证据
+    "database",        # 数据库关联证据
+    "omics",           # 组学关联证据
+    "ml_prediction",   # 机器学习预测证据
+    "structure",       # 结构计算证据
+    "biochem",         # 生化实验验证
+    "cell",            # 细胞实验验证
+    "animal",          # 动物实验验证
+    "clinical",        # 临床证据
+)
+LEVEL_SET = frozenset(EVIDENCE_LEVELS)
+LEVEL_LABELS = {
+    "literature": "文献证据",
+    "database": "数据库关联证据",
+    "omics": "组学关联证据",
+    "ml_prediction": "机器学习预测证据",
+    "structure": "结构计算证据",
+    "biochem": "生化实验验证",
+    "cell": "细胞实验验证",
+    "animal": "动物实验验证",
+    "clinical": "临床证据",
+}
+# Levels that come from an actual measurement rather than a computation.
+EXPERIMENTAL_LEVELS = frozenset({"biochem", "cell", "animal", "clinical"})
+
 # A handoff is a scientific claim surface, so bound what one may contain. These
 # limits keep a reviewer able to read it in one sitting.
 MAX_PROPOSITIONS = 6
@@ -45,15 +76,35 @@ def _text(value, field, *, limit=MAX_TEXT, allow_empty=False):
     return text
 
 
-def proposition(key, statement, falsifier, supported_by):
-    """One testable claim plus the observation that would refute it."""
+def proposition(key, statement, falsifier, supported_by, levels=None):
+    """One testable claim plus the observation that would refute it.
+
+    `levels` names the kinds of evidence that back the claim. When omitted the
+    level is left empty and `build()` refuses the handoff: a proposition with
+    an unstated evidence level is exactly the kind of claim this contract
+    exists to prevent.
+    """
     if not re.fullmatch(r"H[1-9]", key):
         raise HandoffError(f"命题编号必须形如 H1：{key!r}")
+    if levels is None:
+        clean_levels = []
+    else:
+        if isinstance(levels, str):
+            levels = [levels]
+        if not isinstance(levels, (list, tuple)):
+            raise HandoffError(f"{key}.levels 必须是字符串列表")
+        clean_levels = []
+        for level in levels:
+            if level not in LEVEL_SET:
+                raise HandoffError(f"{key}.levels 含未知证据等级：{level!r}")
+            if level not in clean_levels:
+                clean_levels.append(level)
     return {
         "id": key,
         "statement": _text(statement, f"{key}.statement"),
         "falsifier": _text(falsifier, f"{key}.falsifier"),
         "supported_by": _text(supported_by, f"{key}.supported_by", limit=120),
+        "evidence_levels": clean_levels,
     }
 
 
@@ -64,6 +115,32 @@ def assay(category, purpose, readout):
         "purpose": _text(purpose, "assay.purpose"),
         "readout": _text(readout, "assay.readout"),
     }
+
+
+def level_line(doc):
+    """One report line naming the evidence levels behind the handoff."""
+    summary = doc.get("evidence_levels") or {}
+    levels = summary.get("labels") or []
+    if not levels:
+        return ""
+    return "证据等级：" + "、".join(levels) + "。" + summary.get("note", "")
+
+
+def attach_levels(outputs, doc):
+    """Append the evidence-level line to a route's report.
+
+    The report and the handoff must say the same thing: a reader who only
+    sees the Markdown must still learn that the claims rest on computation
+    rather than on measurements.
+    """
+    line = level_line(doc)
+    report = outputs.get("report.md")
+    if not line or report is None:
+        return outputs
+    outputs["report.md"] = (
+        report.decode("utf-8").rstrip() + "\n\n" + line + "\n"
+    ).encode("utf-8")
+    return outputs
 
 
 def build(
@@ -105,6 +182,11 @@ def build(
             raise HandoffError(
                 f"{item['id']} 引用了不存在的证据文件：{item['supported_by']}"
             )
+        if not item.get("evidence_levels"):
+            raise HandoffError(f"{item['id']} 未声明证据等级")
+        for level in item["evidence_levels"]:
+            if level not in LEVEL_SET:
+                raise HandoffError(f"{item['id']} 的证据等级非法：{level!r}")
 
     primary = propositions[0]["supported_by"]
     evidence_id = digest(evidence[primary])
@@ -115,6 +197,29 @@ def build(
     for name in sorted({p["supported_by"] for p in propositions}):
         bindings[name] = digest(evidence[name])
 
+    # Level summary: which kinds of evidence the handoff rests on, and whether
+    # any of them is experimental. A handoff whose highest level is
+    # computational says so explicitly — that is the whole point of stating
+    # levels instead of leaving them implicit.
+    levels_present = sorted(
+        {level for p in propositions for level in p["evidence_levels"]},
+        key=lambda lv: EVIDENCE_LEVELS.index(lv),
+    )
+    experimental = sorted(set(levels_present) & EXPERIMENTAL_LEVELS)
+    summary = {
+        "levels_present": levels_present,
+        "labels": [LEVEL_LABELS[lv] for lv in levels_present],
+        "has_experimental_evidence": bool(experimental),
+        "experimental_levels": experimental,
+        "computational_only": not experimental,
+        "note": (
+            "本交接的证据全部来自计算与数据库关联，尚未包含任何实验测量；"
+            "命题仍需湿实验验证。"
+            if not experimental
+            else "本交接包含实验测量证据，但平台本身不签署结论。"
+        ),
+    }
+
     doc = {
         "schema": SCHEMA,
         "route": route,
@@ -122,6 +227,7 @@ def build(
         "evidence_id": evidence_id,
         "primary_evidence": primary,
         "evidence_bindings": bindings,
+        "evidence_levels": summary,
         "propositions": propositions,
         "suggested_assays": assays,
         "review_items": [_text(x, "review_item") for x in review_items],
@@ -173,6 +279,15 @@ def validate(doc):
         for field in ("id", "statement", "falsifier", "supported_by"):
             if not str(item.get(field, "")).strip():
                 raise HandoffError(f"命题缺少 {field}")
+        levels = item.get("evidence_levels")
+        if not levels:
+            raise HandoffError(f"命题 {item.get('id')} 未声明证据等级")
+        for level in levels:
+            if level not in LEVEL_SET:
+                raise HandoffError(f"命题 {item.get('id')} 的证据等级非法：{level!r}")
+    summary = doc.get("evidence_levels") or {}
+    if not summary.get("levels_present"):
+        raise HandoffError("交接文件缺少证据等级汇总")
     bindings = doc.get("evidence_bindings") or {}
     for item in doc["propositions"]:
         if item["supported_by"] not in bindings:

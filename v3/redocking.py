@@ -213,7 +213,11 @@ def calculate(sources, snapshot, progress, encoded, captures=None):
         "\n\n在受体坐标系中计算，全分子图等价映射取最小值。Vina 分数仅描述本次搜索。Open Babel 按 pH 7.4 及 Gasteiger 电荷简化制备，"
         "受体仅保留链 A 的蛋白 ATOM 坐标。单个共晶案例不能验证其他受体或配体上的准确性。"
     ).encode()
-    out["handoff.json"] = encoded(redock_handoff(out, summary, rows))
+    from v3 import handoff as ho
+
+    doc = redock_handoff(out, summary, rows)
+    ho.attach_levels(out, doc)
+    out["handoff.json"] = encoded(doc)
     return out
 
 
@@ -233,6 +237,7 @@ def redock_handoff(outputs, summary, rows):
                 f"本次评分最优姿势（与晶体构象重原子 RMSD {best:.2f} Å）对应实验可观测的结合模式。",
                 "若独立结构或交联实验显示配体采用不同结合模式，则本命题被否定。",
                 "summary.json",
+                levels=["structure"],
             ),
             ho.proposition(
                 "H2",
@@ -240,12 +245,14 @@ def redock_handoff(outputs, summary, rows):
                 "说明搜索能接近已知构象；该接近性可外推到同源靶点。",
                 "若更换受体后重对接无法再接近其共晶构象，则外推不成立，本命题被否定。",
                 "summary.json",
+                levels=["structure"],
             ),
             ho.proposition(
                 "H3",
                 "以 QUE A 400 定义的搜索盒代表该蛋白的真实可结合口袋。",
                 "若实验显示配体结合于盒外位点，则口袋定义不成立，本命题被否定。",
                 "summary.json",
+                levels=["structure"],
             ),
         ],
         [

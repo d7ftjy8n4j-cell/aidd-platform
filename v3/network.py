@@ -96,9 +96,11 @@ def analyze(state, settings, progress, encoded, captures=None):
         "校正纳入零命中条目。富集提示值得复核的功能关联，不能确定因果或疗效。"
     )
     outputs["report.md"] = "\n\n".join(report).encode()
-    outputs["handoff.json"] = encoded(
-        network_handoff(outputs, summary, ranking, enrichment, groups)
-    )
+    from v3 import handoff as ho
+
+    doc = network_handoff(outputs, summary, ranking, enrichment, groups)
+    ho.attach_levels(outputs, doc)
+    outputs["handoff.json"] = encoded(doc)
     if captures is not None:
         from v3 import figures
 
@@ -133,6 +135,7 @@ def network_handoff(outputs, summary, ranking, enrichment, groups):
             else "在疾病相关体系中，核心靶点的表达或活性相对对照发生改变。",
             "若在预设条件下这些靶点与对照无可重复差异，则本命题被否定。",
             "tables/ranking.csv",
+            levels=["database"],
         ),
         ho.proposition(
             "H2",
@@ -141,6 +144,7 @@ def network_handoff(outputs, summary, ranking, enrichment, groups):
             else "甘草处理可调节本次富集最显著的通路活性。",
             "若该通路的读出在预设条件下不受处理影响，则本命题被否定。",
             "tables/enrichment.csv",
+            levels=["database"],
         ),
     ]
     if lead_go:
@@ -150,6 +154,7 @@ def network_handoff(outputs, summary, ranking, enrichment, groups):
                 f"本次 GO 富集最显著的过程「{lead_go}」在实验体系中可被观察到相应变化。",
                 "若相应过程的功能读出无可重复变化，则本命题被否定。",
                 "tables/enrichment.csv",
+                levels=["database"],
             )
         )
     propositions.append(
@@ -158,6 +163,7 @@ def network_handoff(outputs, summary, ranking, enrichment, groups):
             "本次拓扑排序给出的核心靶点优先级与独立实验证据的优先级一致。",
             "若实验证据给出的优先级与本排序不一致，则本命题被否定。",
             "tables/ranking.csv",
+            levels=["database"],
         )
     )
 

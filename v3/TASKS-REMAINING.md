@@ -17,7 +17,7 @@
 | R-01 | P0 | `screen` 路线接入前端（当前 API 可达、UI 不可选） | 0.5 h | — | **已验收** |
 | R-02 | P0 | 文档事实修正（架构/功能矩阵/验收台账/测试数） | 0.5 h | — | **已验收** |
 | R-03 | P0 | 分支 `v3/p0-container-llm-screen` 的去向（push / 合 master / 保留本地） | 0.2 h | 人工决策 | 待办 |
-| R-04 | P0 | 证据等级字段 `evidence_level`（文献/数据库/组学/ML/结构/生化/细胞/动物/临床） | 4–6 h | — | 待办 |
+| R-04 | P0 | 证据等级字段 `evidence_level`（文献/数据库/组学/ML/结构/生化/细胞/动物/临床） | 4–6 h | — | **已验收** |
 | R-05 | P0 | 论文级图表第二批：ROC / PR / 混淆矩阵 / 校准曲线 | 6–8 h | R-04 | 待办 |
 | R-06 | P1 | RAG 最小闭环：Europe PMC 检索 → PMID 校验 → 分段 → 引用标注 | 2–3 d | — | 待办 |
 | R-07 | P1 | RAG 第二阶段：向量索引 + 重排序 + 撤稿/更正提示 | 2–3 d | R-06 | 待办 |
@@ -65,12 +65,12 @@
 ### R-04 · 证据等级字段
 
 - **目标**：每个结论能标出证据来源等级，禁止「不同等级简单相加」。
-- **涉及文件**：`v3/handoff.py`（`build()` 增加 `evidence_levels`，`validate()` 强制每条 proposition 归属等级）、`v3/{network,science,egfr_validation,redocking,screen}.py`（各自声明等级）、`v3/frontend/src/*.tsx`（展示）。
-- **实施方式**：枚举 `literature | database | omics | ml_prediction | structure | biochem | cell | animal | clinical`；每条 proposition 至少 1 个等级 + `supported_by` 文件；`validate` 拒绝空等级与非法值；报告与 `summary.json` 同步输出。
-- **验收标准**：7/7 路线产出 `evidence_levels`；非法等级被 `ho.validate` 拒绝（新增测试）；旧包复算不受影响（新增字段不参与 `evidence_id`）。
-- **测试命令**：`python -m pytest v3/tests/test_handoff.py v3/tests/test_screen.py -q`。
-- **已知限制**：等级是声明而非自动推断，仍需研究者审核。
-- **后续依赖**：R-05、R-08、R-15 依赖此字段。
+- **涉及文件**：`v3/handoff.py`（`EVIDENCE_LEVELS` / `proposition(levels=)` / `build()` 汇总 / `validate()` 强制 / `attach_levels()` 写回报告）、`v3/{network,science,egfr_validation,redocking,screen}.py`（各自声明等级）、`v3/tests/test_handoff.py`。
+- **实施方式**：枚举 `literature | database | omics | ml_prediction | structure | biochem | cell | animal | clinical`；每条 proposition 至少 1 个等级 + `supported_by` 文件；`validate` 拒绝空等级与非法值；交接文档新增 `evidence_levels` 汇总（是否含实验证据、是否仅计算）；报告末尾附「证据等级：…」一行，与交接同源。
+- **验收标准**：7/7 路线产出 `evidence_levels`；未声明等级的命题被 `build()` 拒绝；非法等级被 `ho.validate` 拒绝；旧包复算不受影响（归档读取不校验 handoff schema）。
+- **测试命令**：`python -m pytest v3/tests/test_handoff.py -q`（30 项）、`python -m pytest v3/tests -q`（140 passed）。
+- **已知限制**：等级是**声明**而非自动推断——平台不能凭证据内容判断等级，仍需研究者审核；`literature` 与 `omics` 等级目前没有路线产生，待 R-06/R-11 接入。
+- **后续依赖**：R-05、R-08、R-15 依赖此字段。**状态：已验收**。
 
 ### R-05 · 图表第二批（ROC / PR / 混淆矩阵 / 校准曲线）
 

@@ -1,5 +1,38 @@
 # V3.0 P0 首轮
 
+## 证据等级轮 · 第九轮（2026-12-02）
+
+把「这句话由什么证据支撑」写进交接文件本身，而不是留给读者猜。
+
+**问题**：此前每条命题只有 `falsifier` 和 `supported_by`，没有证据等级。数据库关联、
+机器学习预测和结构计算可以互相印证，但**不能相加成一个「结论成立」**——缺少等级
+标注时，读者容易把不同性质的证据当成同一种东西。
+
+**实现**（`v3/handoff.py`）
+
+- 新增 9 级枚举 `literature / database / omics / ml_prediction / structure /
+  biochem / cell / animal / clinical`，附中文标签；`EXPERIMENTAL_LEVELS` 标出哪些
+  等级来自真实测量。
+- `proposition(..., levels=[...])`：未声明等级时 `build()` 直接拒绝交接（命题无等级
+  正是这套契约要防的事）；未知等级、非列表、空列表均被拒；接受单个字符串，去重。
+- 交接文档新增 `evidence_levels` 汇总：`levels_present`、`labels`、
+  `has_experimental_evidence`、`computational_only`，并写明「本交接的证据全部来自
+  计算与数据库关联，尚未包含任何实验测量」。
+- `attach_levels()`：报告末尾追加「证据等级：…」一行，与交接同源，读者只看
+  `report.md` 也能知道结论停在计算层。
+- 七条路线各自声明等级：`network`/`target` = database；`egfr_rf` = ml_prediction；
+  `egfr_external` = ml_prediction + biochem；`screen` = ml_prediction + database；
+  `redock` = structure。
+
+**兼容性**：归档读取器不校验 handoff schema，因此旧科研包仍可字节级复算；新交接
+才会被 `validate()` 拒绝。
+
+**测试**：`v3/tests/test_handoff.py` 新增 11 项（无等级被拒、非法等级、字符串等级、
+去重、汇总内容、实验等级标记、validate 三条拒绝路径、旧包复算），全套 **140 passed**。
+
+**未做**：等级是声明不是自动推断——平台不能凭证据内容自行判级，仍需研究者审核；
+`literature` 与 `omics` 两级目前无路线产生，待 R-06/R-11。
+
 ## 收口后第一批 · 第八轮（2026-12-02）
 
 主线只剩 V3.0 后的第一轮修补：把刚做完的 `screen` 路线真正接到界面上，并修掉 CI

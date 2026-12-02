@@ -221,7 +221,11 @@ def evaluate(csv, sources, progress, encoded):
             index=False, lineterminator="\n"
         ).encode(),
     }
-    outputs["handoff.json"] = encoded(external_handoff(outputs, summary, gates, passed))
+    from v3 import handoff as ho
+
+    doc = external_handoff(outputs, summary, gates, passed)
+    ho.attach_levels(outputs, doc)
+    outputs["handoff.json"] = encoded(doc)
     return outputs
 
 
@@ -251,6 +255,7 @@ def external_handoff(outputs, summary, gates, passed_label):
             f"（本次 {pct(stress_spec)}）。",
             "若前瞻样本上的特异度仍接近零，则模型不适用于筛选用途，本命题被否定。",
             "summary.json",
+            levels=["ml_prediction", "biochem"],
         ),
         ho.proposition(
             "H2",
@@ -258,6 +263,7 @@ def external_handoff(outputs, summary, gates, passed_label):
             f"（压力组平衡准确率 {pct(stress.get('balanced_accuracy'))}）。",
             "若体外测定确认率与随机或基线相当，则模型的排序能力未被证实，本命题被否定。",
             "tables/external_predictions.csv",
+            levels=["ml_prediction", "biochem"],
         ),
         ho.proposition(
             "H3",
@@ -265,6 +271,7 @@ def external_handoff(outputs, summary, gates, passed_label):
             f"本次域内覆盖率 {pct(coverage)}。",
             "若域内外分子的实测活性比例无差别，则适用域没有筛选价值，本命题被否定。",
             "tables/external_predictions.csv",
+            levels=["ml_prediction", "biochem"],
         ),
     ]
     assays = [
