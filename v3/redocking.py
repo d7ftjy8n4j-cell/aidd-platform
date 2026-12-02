@@ -213,4 +213,78 @@ def calculate(sources, snapshot, progress, encoded, captures=None):
         "\n\n在受体坐标系中计算，全分子图等价映射取最小值。Vina 分数仅描述本次搜索。Open Babel 按 pH 7.4 及 Gasteiger 电荷简化制备，"
         "受体仅保留链 A 的蛋白 ATOM 坐标。单个共晶案例不能验证其他受体或配体上的准确性。"
     ).encode()
+    out["handoff.json"] = encoded(redock_handoff(out, summary, rows))
     return out
+
+
+def redock_handoff(outputs, summary, rows):
+    """Hand off a redocking result: a pose is a hypothesis, not a measurement."""
+    from v3 import handoff as ho
+
+    best = rows[0]["crystal_rmsd_A"]
+    lowest = min(r["crystal_rmsd_A"] for r in rows)
+    score = rows[0].get("score") or rows[0].get("vina_score")
+    return ho.build(
+        "redock",
+        outputs,
+        [
+            ho.proposition(
+                "H1",
+                f"本次评分最优姿势（与晶体构象重原子 RMSD {best:.2f} Å）对应实验可观测的结合模式。",
+                "若独立结构或交联实验显示配体采用不同结合模式，则本命题被否定。",
+                "summary.json",
+            ),
+            ho.proposition(
+                "H2",
+                f"在全部 {len(rows)} 个返回姿势中，最低重原子 RMSD 为 {lowest:.2f} Å，"
+                "说明搜索能接近已知构象；该接近性可外推到同源靶点。",
+                "若更换受体后重对接无法再接近其共晶构象，则外推不成立，本命题被否定。",
+                "summary.json",
+            ),
+            ho.proposition(
+                "H3",
+                "以 QUE A 400 定义的搜索盒代表该蛋白的真实可结合口袋。",
+                "若实验显示配体结合于盒外位点，则口袋定义不成立，本命题被否定。",
+                "summary.json",
+            ),
+        ],
+        [
+            ho.assay(
+                "结合亲和力测定（如 SPR / ITC）",
+                "检验对接评分与实际亲和力的关系",
+                "平衡解离常数与拟合模型",
+            ),
+            ho.assay(
+                "共晶或冷冻电镜结构解析",
+                "检验 H1：预测姿势能否被直接观测",
+                "电子密度中的配体构象",
+            ),
+            ho.assay(
+                "位点定向突变",
+                "检验 H3：口袋残基是否为结合所必需",
+                "突变前后的亲和力变化",
+            ),
+        ],
+        [
+            "核对受体结构的分辨率、缺失残基与链选择是否适合本次口袋",
+            "确认质子化状态与电荷方案（pH 7.4）符合目标体系",
+            "确认搜索盒中心与尺寸覆盖真实口袋而非晶体堆积界面",
+            "将 Vina 评分视为排序依据而非实验结合自由能",
+            "登记失败姿势与对照体系；单次短时搜索不足以确证稳定性",
+        ],
+        "对接分数与晶体坐标系 RMSD 只描述本次搜索与本次结构。"
+        "单个共晶案例不能验证其他受体或配体；本文件不提供实验条件与样本量。",
+        does_not_establish=[
+            "平台不具备实验设备，未执行任何测量",
+            "对接评分不是实验结合亲和力，RMSD 接近也不证明体内有效性",
+            "本交接不是实验方案，样本量、剂量与对照需由研究者设计",
+        ],
+        context={
+            "poses": len(rows),
+            "best_crystal_rmsd_A": best,
+            "lowest_crystal_rmsd_A": lowest,
+            "top_score": score,
+            "exhaustiveness": summary.get("exhaustiveness"),
+            "vina": summary.get("vina"),
+        },
+    )

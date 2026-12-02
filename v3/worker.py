@@ -52,6 +52,11 @@ def one() -> bool:
             from v3.structure_review import load
 
             sources = load(record["project_id"], options["structure_snapshot"])
+        elif record["approved_plan"]["route"] == "screen" and options.get("candidates_sha"):
+            # A researcher-supplied library replaces the archived default deck.
+            from v3.screen import load_candidates
+
+            sources = load_candidates(record["project_id"], options["candidates_sha"])
         outputs = run(
             record["approved_plan"]["route"],
             sources,

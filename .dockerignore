@@ -1,0 +1,33 @@
+# 构建上下文裁剪：Dockerfile 只 COPY v3/、utils/、data/。
+# 排除大体量与可再生成的产物，避免把 25 MB 模型、node_modules 与本地运行数据
+# 打进上下文（否则每次构建都要传输数百 MB）。
+
+.git
+.gitignore
+.github
+.devcontainer
+
+# 运行时/构建产物
+**/__pycache__
+**/*.pyc
+v3/frontend/node_modules
+v3/frontend/dist
+
+# 由 bootstrap 在镜像内重新生成，源码不在仓库中
+v3/vendor
+
+# 本地运行数据与归档
+v3/local
+runs
+tools
+
+# 历史模型权重与图表（镜像不使用；Dockerfile 未 COPY 它们）
+*.pkl
+*.pth
+*.png
+artifacts
+
+# 文档与证据（不影响镜像）
+docs
+*.md
+!v3/requirements.txt

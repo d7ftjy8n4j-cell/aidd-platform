@@ -10,3 +10,5 @@ rdkit==2026.9.2
 requests==2.34.2
 filelock==4.3.2
 scikit-learn==1.8.0
+# 图表导出（SVG/PDF/TIFF）；图表作为 captures 归档，不参与复算字节比较
+matplotlib==3.10.6

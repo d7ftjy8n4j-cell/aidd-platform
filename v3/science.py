@@ -5,6 +5,7 @@ from importlib.metadata import version
 from io import BytesIO
 import json
 import math
+import os
 from pathlib import Path
 import sys
 import time
@@ -25,6 +26,8 @@ TARGET = "https://www.ebi.ac.uk/chembl/api/data/target/CHEMBL203.json"
 STRUCTURE = "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/5280343/property/InChIKey/JSON"
 CSV = ROOT.parent / "data/raw/chembl_egfr_activities.csv"
 META = CSV.with_suffix(".meta.json")
+CANDIDATES = ROOT.parent / "data/raw/chembl_egfr_full_2026.csv"
+CANDIDATES_SHA = "22005ea86e30cbd0e3f697e613e3c23004d0e0ac92e124a3001b061497609109"
 CHECKOUT_SHA = "b61f866d26929fdc922dcc7b60454dfe86f3dc35da8ed53536614fcae7324193"
 EXPORT_SHA = "79068a1ed591d3ee650101057d70c288424df38456d5702ded7c9fc4e479c70c"
 CASE = {"herb": "甘草", "doid": "DOID:9352", "ob_min_pct": 30, "dl_min": 0.18}
@@ -54,6 +57,11 @@ ROUTES = {
         "核实人类 EGFR 与 IC50 单位",
         "按骨架分组划分样本并现场训练随机森林",
         "导出模型、留出预测与完整分组",
+    ],
+    "screen": [
+        "训练骨架留出模型并绑定靶点与终点",
+        "排除与训练集重叠的结构后对候选集批量打分",
+        "按适用域与 Lipinski 过滤并给出回溯核对",
     ],
     "target": [
         "核实人类 EGFR 身份",
@@ -97,18 +105,260 @@ def versions() -> dict:
     }
 
 
-def fetch_source(url: str, params=None):
-    for attempt in range(3):
+class _TimeoutProxy:
+    """Stand-in for `requests` that forces a read timeout.
+
+    Pharm-Lab pins `timeout=(6, 30)` inside `lab.research.fetch`, and bootstrap
+    verifies that file's SHA-256, so the value cannot be edited there. Wrapping
+    the module overrides only the timeout: request construction, method choice
+    and Open Targets bodies stay byte-identical.
+    """
+
+    __slots__ = ("_module", "_timeout")
+
+    def __init__(self, module, timeout):
+        self._module = module
+        self._timeout = timeout
+
+    def get(self, *args, **kwargs):
+        kwargs["timeout"] = self._timeout
+        return self._module.get(*args, **kwargs)
+
+    def post(self, *args, **kwargs):
+        kwargs["timeout"] = self._timeout
+        return self._module.post(*args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self._module, name)
+
+
+def http_timeout():
+    """(connect, read) seconds. Scientific snapshots can exceed 200 MB."""
+    raw = os.getenv("YCG_HTTP_TIMEOUT")
+    if raw:
+        parts = [p.strip() for p in raw.split(",")]
         try:
-            return research.fetch(url, params)
-        except (requests.Timeout, requests.ConnectionError, requests.HTTPError) as exc:
-            response = getattr(exc, "response", None)
-            if attempt == 2 or (
-                response is not None
-                and response.status_code not in (429, 500, 502, 503, 504)
-            ):
-                raise
-            time.sleep(2**attempt)
+            if len(parts) == 2:
+                connect, read = (float(p) for p in parts)
+                if 1 <= connect <= 600 and 1 <= read <= 3600:
+                    return (connect, read)
+            elif len(parts) == 1:
+                read = float(parts[0])
+                if 1 <= read <= 3600:
+                    return (min(10.0, read), read)
+        except ValueError:
+            pass
+    return (10.0, 180.0)
+
+
+def http_retries():
+    raw = os.getenv("YCG_HTTP_RETRIES")
+    try:
+        value = int(raw) if raw else 4
+    except ValueError:
+        return 4
+    return value if 1 <= value <= 10 else 4
+
+
+def fetch_source(url: str, params=None):
+    """Fetch an upstream snapshot with a configurable timeout and backoff.
+
+    The read timeout is raised well above Pharm-Lab's embedded 30 s because
+    raw.githubusercontent.com regularly needs >30 s for the pinned TCMSP and
+    UniProt exports. A deadline-exceeded fetch must say which URL failed and how
+    long it waited, otherwise a slow network looks like a data error.
+    """
+    timeout = http_timeout()
+    attempts = http_retries()
+    original = research.requests
+    research.requests = _TimeoutProxy(original, timeout)
+    try:
+        for attempt in range(attempts):
+            started = time.monotonic()
+            try:
+                return research.fetch(url, params)
+            except (requests.Timeout, requests.ConnectionError, requests.HTTPError) as exc:
+                elapsed = time.monotonic() - started
+                response = getattr(exc, "response", None)
+                retryable = response is None or response.status_code in (
+                    429, 500, 502, 503, 504,
+                )
+                # A permanent status (e.g. 404) is a data/contract problem, not a
+                # network problem: retrying cannot help and wrapping it would hide
+                # the original exception type from callers.
+                if not retryable:
+                    raise
+                if attempt == attempts - 1:
+                    raise RuntimeError(
+                        f"数据源获取失败：{url}（第 {attempt + 1}/{attempts} 次，"
+                        f"耗时 {elapsed:.1f}s，超时设置 read={timeout[1]:g}s）。"
+                        f"{type(exc).__name__}。可通过 YCG_HTTP_TIMEOUT 调大超时，"
+                        "或在网络受限时改用离线快照复算。"
+                    ) from exc
+                time.sleep(min(2 ** attempt, 30))
+    finally:
+        research.requests = original
+
+
+def trained_handoff(output, metrics, model_id):
+    """Hand off a scaffold-held-out model, including its class imbalance.
+
+    This model was trained on a snapshot where actives dominate the held-out
+    set (228 positives versus 5 negatives). Ranking ability (ROC-AUC) and
+    decision ability (balanced accuracy) diverge sharply here, so the handoff
+    states both and asks the laboratory to measure the missing class.
+    """
+    from v3 import handoff as ho
+
+    pos = metrics["n_test_positive"]
+    neg = metrics["n_test"] - pos
+    true_neg = metrics.get("n_true_negative")
+    specificity = f"{true_neg}/{neg} = {true_neg / neg:.0%}" if true_neg is not None and neg else "未记录"
+    propositions = [
+        ho.proposition(
+            "H1",
+            f"该模型对骨架未见分子具有排序能力：本次骨架留出 ROC-AUC {metrics['roc_auc']:.4f}，"
+            f"平均精确率 {metrics['average_precision']:.4f}。",
+            "若独立新骨架样本上的排序指标接近随机（0.5），则排序能力未被证实，本命题被否定。",
+            "summary.json",
+        ),
+        ho.proposition(
+            "H2",
+            f"固定阈值 0.5 下该模型的平衡准确率为 {metrics['balanced_accuracy']:.4f}；"
+            f"留出集含 {pos} 个阳性与 {neg} 个阴性，阴性被正确判定 {specificity}。",
+            "若补充真实阴性样本后平衡准确率仍不高于 0.5，则该阈值不可用于筛选，本命题被否定。",
+            "tables/model_membership.csv",
+        ),
+        ho.proposition(
+            "H3",
+            "本次单次骨架留出（骨架交集为 0）能代表该模型在真实化学空间中的泛化程度。",
+            "若换用不同骨架切分或前瞻样本后性能显著下降，则单次留出高估了泛化，本命题被否定。",
+            "tables/model_membership.csv",
+        ),
+    ]
+    assays = [
+        ho.assay(
+            "新骨架分子的体外活性测定",
+            "检验 H1/H2：模型排序与判定能否被真实活性支持",
+            "剂量-反应曲线与 IC50 区间，含已知阴性与阳性对照",
+        ),
+        ho.assay(
+            "真实阴性对照集构建",
+            "检验 H2：补充模型从未见过的无活性分子",
+            "经实验确认无活性的分子数与比例",
+        ),
+        ho.assay(
+            "独立化学空间抽样验证",
+            "检验 H3：在骨架分布之外重估性能",
+            "预先固定的抽样方案与重算指标",
+        ),
+    ]
+    return ho.build(
+        "egfr_rf",
+        output,
+        propositions,
+        assays,
+        [
+            "核对训练数据的活性端点（IC50）、单位与靶点是否一致",
+            "确认骨架划分未泄漏：同一骨架不得跨训练与测试集",
+            "审查类别不平衡对阈值选择与指标解释的影响",
+            "不得以随机划分或交叉验证指标替代骨架留出结果",
+            "登记失败切分与负结果；模型绑定靶点、数据版本与特征定义",
+        ],
+        f"单次骨架留出的结论限于该历史数据快照（{metrics['n_train']} 训练 / "
+        f"{metrics['n_test']} 测试，{neg} 个阴性中 {true_neg} 个被正确判定）。模型未作概率校准，"
+        "适用域仅以单变量范围提示外推。样本量需由研究者按目标效应另行设计。",
+        does_not_establish=[
+            "平台不具备实验设备，未执行任何测量",
+            "骨架留出指标不等于前瞻性筛选性能",
+            "本交接不是实验方案，样本量、剂量与对照需由研究者设计",
+        ],
+        context={
+            "model_id": model_id,
+            "n_train": metrics["n_train"],
+            "n_test": metrics["n_test"],
+            "n_test_positive": pos,
+            "n_test_negative": neg,
+            "roc_auc": metrics["roc_auc"],
+            "balanced_accuracy": metrics["balanced_accuracy"],
+            "threshold": metrics.get("threshold"),
+        },
+    )
+
+
+def target_handoff(output, route, summary, ic50_nM):
+    """Hand off a verified reference-compound dossier to a wet lab."""
+    from v3 import handoff as ho
+
+    statements = [
+        (
+            "在预先规定的独立测定条件下，参考物对人类 EGFR 的浓度响应可以重复。"
+            f"本次存档记录为 IC50 {ic50_nM:g} nM（来源见 activities.csv）。",
+            "若独立测定在可比条件下给出与存档记录不一致且超出区间估计的响应，则本命题被否定。",
+            "reference.json",
+        ),
+    ]
+    if route == "herb_disease":
+        statements.append(
+            (
+                f"甘草成分的可映射靶点与 DOID:9352 的交集（本次 {summary.get('intersection')} 个基因）"
+                "在疾病相关体系中呈现一致的变化方向。",
+                "若交集靶点在实验体系中的变化方向彼此矛盾或与对照无差异，则本命题被否定。",
+                "tables/intersection.csv",
+            )
+        )
+    statements.append(
+        (
+            "参考物的结构身份（PubChem CID 5280343 与完整 InChIKey 一致）足以支撑其靶点归属。",
+            "若更高分辨的结构或手性分析显示该 InChIKey 对应混合物或不同立体异构体，则本命题被否定。",
+            "reference.json",
+        )
+    )
+    propositions = [
+        ho.proposition(f"H{index}", *item)
+        for index, item in enumerate(statements, start=1)
+    ]
+    return ho.build(
+        route,
+        output,
+        propositions,
+        [
+            ho.assay(
+                "参考物浓度-响应测定（如激酶活性或细胞增殖）",
+                "检验 H1：存档活性数值能否在独立条件下重现",
+                "IC50 与置信区间，含阳性与溶剂对照",
+            ),
+            ho.assay(
+                "结构确证（如高分辨质谱与手性分析）",
+                "检验 H2：参考物身份与纯度是否支持靶点归属",
+                "分子量与立体化学确证结果",
+            ),
+            ho.assay(
+                "交集靶点表达或活性定量",
+                "检验 H3：跨库交集是否具有实验可观测的一致性",
+                "相对表达量与统计区间",
+            ),
+        ],
+        [
+            "核对参考物结构、纯度、样本来源与上游原始 assay 条件",
+            "预先约定主要终点、阳性与溶剂对照、独立重复与区间估计",
+            "审核检测干扰等竞争性解释；登记失败结果及原始测量",
+            "确认参考物身份未被供应商批次替换",
+        ],
+        "数据库与结构证据不足以确定疾病疗效。样本量需根据实验变异及目标效应另行评估；"
+        "本文件不提供剂量、分组或给药方案。",
+        does_not_establish=[
+            "平台不具备实验设备，未执行任何测量",
+            "存档活性数值来自历史数据库记录，须回查原始 assay",
+            "本交接不是实验方案，样本量、剂量与对照需由研究者设计",
+        ],
+        context={
+            "route": route,
+            "recorded_ic50_nM": ic50_nM,
+            "intersection": summary.get("intersection"),
+            "target_supported": summary.get("target_supported"),
+        },
+    )
 
 
 def run(
@@ -132,7 +382,7 @@ def run(
     if route == "network":
         from v3.network import analyze
 
-        return analyze(state, options, progress, encoded)
+        return analyze(state, options, progress, encoded, captures)
     if route == "redock":
         from v3.redocking import calculate
 
@@ -248,7 +498,29 @@ def run(
             f"模型 SHA-256 为 {model_id}。逐分子划分及预测见 tables/model_membership.csv。"
             "单次骨架留出只验证同一历史快照中的结构划分。"
         ).encode()
+        output["handoff.json"] = encoded(trained_handoff(output, metrics, model_id))
         return output
+    if route == "screen":
+        from v3.screen import analyze as screen_analyze
+
+        if "candidates.csv" not in sources:
+            raw_candidates = CANDIDATES.read_bytes()
+            if digest(raw_candidates) != CANDIDATES_SHA:
+                raise ValueError("候选化合物集摘要不符")
+            sources["candidates.csv"] = (
+                raw_candidates,
+                {
+                    "url": "git:aidd-platform@6ca5af35ab3ad45343455cffde02f8dffe637e75"
+                    "/data/raw/chembl_egfr_full_2026.csv",
+                    "method": "archive",
+                    "params": {},
+                    # Fixed timestamp: this file ships with the checkout, and a
+                    # wall-clock value here would make every replay differ.
+                    "retrieved_utc": "2026-11-07T00:00:00+00:00",
+                    "sha256": CANDIDATES_SHA,
+                },
+            )
+        return screen_analyze(state, csv, options, progress, encoded, captures)
     rows = pd.read_csv(BytesIO(csv))
     matched = rows[
         (rows.molecule_chembl_id == "CHEMBL50")
@@ -307,19 +579,7 @@ def run(
         descriptor_count=len(feats),
     )
     output["summary.json"] = encoded(summary)
-    output["handoff.json"] = encoded(
-        {
-            "status": "awaiting_experimental_review",
-            "evidence_id": evidence_id,
-            "question": "在预先规定的独立测定条件下，参考物对人类 EGFR 的浓度响应能否重复？",
-            "review_items": [
-                "核对参考物结构、纯度、样本来源与上游原始 assay 条件",
-                "预先约定主要终点、阳性与溶剂对照、独立重复与区间估计",
-                "审核检测干扰等竞争性解释；登记失败结果及原始测量",
-            ],
-            "limitation": "数据库与结构证据不足以确定疾病疗效。样本量需根据实验变异及目标效应另行评估。",
-        }
-    )
+    output["handoff.json"] = encoded(target_handoff(output, route, summary, value))
     lines = ["# 科研结果 · 待作者审核", ""]
     if route == "herb_disease":
         lines += [

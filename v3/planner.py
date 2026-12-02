@@ -12,9 +12,33 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 class Plan(BaseModel):
     model_config = ConfigDict(extra="forbid")
     route: Literal[
-        "herb_disease", "target", "egfr_rf", "egfr_external", "network", "redock", "unsupported"
+        "herb_disease", "target", "egfr_rf", "screen", "egfr_external",
+        "network", "redock", "unsupported",
     ]
     rationale: str = Field(min_length=1, max_length=600)
+
+
+# A reasoning model spends completion budget on its private reasoning before it
+# emits the tool call. With the old fixed 240 the call was silently truncated
+# (finish_reason="length", no tool_calls) and surfaced as an opaque KeyError.
+# Non-reasoning models stop early anyway, so a larger ceiling costs nothing.
+DEFAULT_MAX_TOKENS = 1600
+MIN_MAX_TOKENS = 64
+MAX_MAX_TOKENS = 32_000
+
+
+def max_tokens() -> int:
+    """Completion budget, overridable via YCG_LLM_MAX_TOKENS."""
+    raw = os.getenv("YCG_LLM_MAX_TOKENS")
+    if raw is None or not raw.strip():
+        return DEFAULT_MAX_TOKENS
+    try:
+        value = int(raw)
+    except ValueError:
+        return DEFAULT_MAX_TOKENS
+    if not MIN_MAX_TOKENS <= value <= MAX_MAX_TOKENS:
+        return DEFAULT_MAX_TOKENS
+    return value
 
 
 def propose(question: str) -> dict:
@@ -29,7 +53,9 @@ def propose(question: str) -> dict:
     }
     instruction = (
         "Select a route using propose_plan. For licorice (甘草) plus type 2 diabetes (糖尿病) choose herb_disease. "
-        "For the archived human EGFR reference compound alone choose target. For independent-assay EGFR validation, calibration or applicability domain choose egfr_external. For training or internal scaffold validation choose egfr_rf. Choose network for licorice and type 2 diabetes STRING or enrichment; choose redock only for DAPK1 5AUW quercetin redocking. Otherwise choose unsupported. "
+        "For the archived human EGFR reference compound alone choose target. For independent-assay EGFR validation, calibration or applicability domain choose egfr_external. For training or internal scaffold validation choose egfr_rf. "
+        "For screening a compound collection / ranking candidates / shortlisting molecules against EGFR choose screen. "
+        "Choose network for licorice and type 2 diabetes STRING or enrichment; choose redock only for DAPK1 5AUW quercetin redocking. Otherwise choose unsupported. "
         "Write a short reason. Only propose the plan."
     )
     body = {
@@ -41,7 +67,7 @@ def propose(question: str) -> dict:
             {"role": "user", "content": question},
         ],
         "temperature": 0,
-        "max_tokens": 240,
+        "max_tokens": max_tokens(),
         "stream": False,
     }
     headers = {"Authorization": f"Bearer {token}"} if token else {}
@@ -51,11 +77,25 @@ def propose(question: str) -> dict:
         )
         resp.raise_for_status()
         raw = resp.json()
-        calls = raw["choices"][0]["message"]["tool_calls"]
+        choice = raw["choices"][0]
+        finish = choice.get("finish_reason")
+        message = choice.get("message") or {}
+        calls = message.get("tool_calls") or []
+        # Distinguish "the budget ran out" from "the model ignored the tool".
+        # Both end with no usable plan, but the fix is completely different.
+        if finish == "length":
+            raise RuntimeError(
+                f"模型输出被截断（finish_reason=length，max_tokens={body['max_tokens']}）。"
+                "推理模型会把思考计入该预算，请调大 YCG_LLM_MAX_TOKENS 或改用非推理模型。"
+            )
+        if not calls:
+            raise RuntimeError(
+                f"模型未返回工具调用（finish_reason={finish}）；请确认该模型支持 function calling。"
+            )
         if (
             len(calls) != 1
-            or calls[0]["type"] != "function"
-            or calls[0]["function"]["name"] != "propose_plan"
+            or calls[0].get("type") != "function"
+            or calls[0].get("function", {}).get("name") != "propose_plan"
         ):
             raise ValueError("模型返回了工具注册表以外的请求")
         plan = Plan.model_validate_json(calls[0]["function"]["arguments"])
@@ -68,7 +108,7 @@ def propose(question: str) -> dict:
         ValidationError,
     ) as exc:
         raise RuntimeError(
-            f"研究计划未生成，请核对模型服务与工具调用支持 ({type(exc).__name__})"
+            f"研究计划未生成，请核对模型服务与工具调用支持 ({type(exc).__name__}: {exc})"
         ) from exc
     return {
         "plan": plan.model_dump(),
