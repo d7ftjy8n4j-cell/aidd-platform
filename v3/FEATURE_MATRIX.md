@@ -8,12 +8,12 @@
 
 | 项 | 实测 |
 |---|---|
-| V3 测试 | **243 passed** |
+| V3 测试 | **291 passed** |
 | Legacy 回归 | **76**（收口前最后实测；Streamlit 平台已移出主线，见标签 `legacy-v2-final`） |
 | Pharm 回归 | **13 tests OK**（含联网开关，116.67 s） |
 | 压力/容量 | `v3/tests/stress_probe.py` 5 组 10 断言全通过 |
 | 容器化 | 镜像构建 22/22；`docker compose up` 后 api healthy；罐内任务复算通过 |
-| 研究路线 | **8 条**：network / herb_disease / target / egfr_rf / **screen** / egfr_external / redock / **literature** |
+| 研究路线 | **9 条**：network / herb_disease / target / egfr_rf / **screen** / egfr_external / redock / **literature** / **omics** |
 
 ## 二、逐功能
 
@@ -39,7 +39,7 @@
 | 实验数据回流 | **A** | 配对检验与 R 一致（1.58 / CI [0.700114, 2.459886]）；离线复算一致；错误父包被拒 |
 | 证据链与分级复算 | **A** | `source-index` + `manifest`；`byte-identical` / `numerically-equivalent` / `divergent` / `uncomparable` |
 | 容器化部署 | **A** | 镜像 1.28 GB、非 root、`bootstrap` 构建期校验；卷共享；hadolint exit 0 |
-| 组学（GEO / Expression Atlas / 表达矩阵） | **E** | 未实现 |
+| 组学（表达矩阵） | **A** | `v3/omics.py` + `omics` 路线：QC（只报告不删除）、PCA、差异表达（Welch t + BH）、火山图/热图、与靶点集合交叉；**计数矩阵被拒绝**（需负二项模型）；批次信息记录但未校正 |
 | RAG 文献知识库 | **B** | `v3/rag.py` + `literature` 路线：Europe PMC 检索 → 原始响应入包 → 逐条核对 PMID/DOI（规则「全部」非「任一」）→ 按 `pubTypeList` 标注声明类型 → 证据等级 `literature`；报告与交接写明未获取全文、不判断研究空白。**剩余**：向量索引、检索重排、全文解析（R-07） |
 | 论文级图表导出（SVG/PDF/TIFF） | **A** | `v3/figures.py`：富集气泡图、核心靶点条形图、分数分布、成药性面板，各出 SVG/PDF/TIFF；作为 `captures` 归档（完整性校验、复算不重渲染）；复算仍为 `byte-identical` |
 | 通用工作流编辑器 | **C** | 计划可编辑，但无节点式编排 |

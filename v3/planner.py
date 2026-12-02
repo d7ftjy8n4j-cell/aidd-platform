@@ -31,7 +31,7 @@ class Plan(BaseModel):
     model_config = ConfigDict(extra="forbid")
     route: Literal[
         "herb_disease", "target", "egfr_rf", "screen", "egfr_external",
-        "network", "redock", "literature", "unsupported",
+        "network", "redock", "literature", "omics", "unsupported",
     ]
     rationale: str = Field(min_length=1, max_length=600)
     #: Competing hypotheses the plan intends to discriminate between. A plan

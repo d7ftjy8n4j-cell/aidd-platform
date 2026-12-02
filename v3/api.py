@@ -67,6 +67,19 @@ class CandidateUpload(BaseModel):
     content_base64: str = Field(min_length=4, max_length=4 * ((MAX_LIBRARY_BYTES + 2) // 3))
 
 
+class OmicsUpload(BaseModel):
+    """One uploaded omics file: the matrix or the group table."""
+
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["expression", "samples"]
+    source: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)
+    ]
+    content_base64: str = Field(
+        min_length=4, max_length=4 * ((MAX_LIBRARY_BYTES + 2) // 3)
+    )
+
+
 class Approval(BaseModel):
     model_config = ConfigDict(extra="forbid")
     plan: Plan
@@ -174,6 +187,44 @@ def upload_candidates(key: str, form: CandidateUpload):
         },
     )
     return {"sha256": sha, "molecules": int(len(frame)), "has_labels": has_labels}
+
+
+@app.post("/api/projects/{key}/omics-files", status_code=201)
+def upload_omics_file(key: str, form: OmicsUpload):
+    """Accept the expression matrix or the sample-group table.
+
+    The file is parsed here so an unusable matrix is refused at upload
+    time rather than failing later inside the worker. The bytes are stored
+    content-addressed so the archive can pin exactly what was analysed.
+    """
+    import base64
+    import binascii
+
+    from v3 import omics as om
+
+    project(key)
+    try:
+        raw = base64.b64decode(form.content_base64, validate=True)
+    except (ValueError, binascii.Error) as exc:
+        raise HTTPException(422, "文件编码无效") from exc
+    if len(raw) > MAX_LIBRARY_BYTES:
+        raise HTTPException(422, "文件超出容量上限（5 MiB）")
+    try:
+        if form.kind == "expression":
+            frame = om.parse_matrix(raw)
+            detail = {"n_features": int(frame.shape[0]), "n_samples": int(frame.shape[1])}
+        else:
+            # The group table is checked on its own shape here; whether
+            # it covers the matrix is checked when the route runs, where
+            # both files are known.
+            om.parse_groups(raw)
+            detail = {}
+    except om.OmicsError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    sha = store.add_upload(
+        key, form.kind, raw, {"source": form.source, "created": store.now(), **detail}
+    )
+    return {"sha256": sha, "kind": form.kind, **detail}
 
 
 @app.post("/api/projects/{key}/approve", status_code=201)

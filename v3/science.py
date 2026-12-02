@@ -73,6 +73,11 @@ ROUTES = {
         "逐条核对 PMID / DOI 是否来自本次响应",
         "按声明类型与证据等级标注引用",
     ],
+    "omics": [
+        "读取表达矩阵与样本分组并做质量检查",
+        "按数据类型选择归一化与检验方法",
+        "主成分分析、差异表达与靶点交叉",
+    ],
 }
 
 
@@ -396,6 +401,10 @@ def run(
         from v3.literature import analyze
 
         return analyze(state, options, progress, encoded)
+    if route == "omics":
+        from v3.omics_route import analyze
+
+        return analyze(state, options, progress, encoded, captures)
     if route == "network":
         from v3.network import analyze
 

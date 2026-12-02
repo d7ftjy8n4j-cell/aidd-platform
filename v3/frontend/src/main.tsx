@@ -15,9 +15,9 @@ type Item = {id:string,question:string,created:string}
 type Project = Item & {proposal:{plan:Plan,model:string|null,review_issue?:string},tasks:Task[]}
 type Result = {graph:GraphData|null,docking:DockingData|null,ranking:Record<string,unknown>[],terms:Record<string,unknown>[],literature:Record<string,unknown>[]|null,screen:{flow:Record<string,unknown>[],shortlist:Record<string,unknown>[],predictions:Record<string,unknown>[]}|null,summary:{poses?:Record<string,unknown>[];route?:string;shortlist_diversity?:Record<string,unknown>} & Partial<Validation>,report:string,reference:{descriptors:Record<string,number>}|null,
   sources:Record<string,{url:string,sha256:string}>,handoff:{question:string,review_items:string[]}|null}
-const names:Record<string,string>={herb_disease:'甘草 · 2 型糖尿病',target:'人类 EGFR · 参考分子',egfr_rf:'EGFR · 骨架留出建模',egfr_external:'EGFR · 独立测定核验',network:'甘草 · PPI 与富集',redock:'DAPK1 · 参考重对接',screen:'EGFR · 候选分子批量筛选',literature:'文献检索 · Europe PMC',unsupported:'超出当前路线'}
+const names:Record<string,string>={herb_disease:'甘草 · 2 型糖尿病',target:'人类 EGFR · 参考分子',egfr_rf:'EGFR · 骨架留出建模',egfr_external:'EGFR · 独立测定核验',network:'甘草 · PPI 与富集',redock:'DAPK1 · 参考重对接',screen:'EGFR · 候选分子批量筛选',literature:'文献检索 · Europe PMC',omics:'组学 · 表达矩阵分析',unsupported:'超出当前路线'}
 const statuses:Record<string,string>={queued:'排队中',running:'运行中',cancelled:'已取消',failed:'失败',complete:'已完成'}
-const examples=['甘草与 2 型糖尿病的关联靶点是否包含 EGFR？请核查参考分子的记录。','核查人类 EGFR 靶点的 CHEMBL50 参考结构和 IC50 记录。','研究甘草与 2 型糖尿病交集基因的 STRING 网络和 GO、KEGG 富集。','核查人类 DAPK1 的 5AUW 槲皮素共晶口袋并执行参考重对接。','用独立 EGFR 测定核验冻结模型的分类、校准和适用域。','用仓库内真实 ChEMBL 候选库批量筛选 EGFR 候选分子，并按骨架配额排序。','检索 EGFR 抑制剂耐药机制的已发表文献，并核对每条引用的 PMID。']
+const examples=['甘草与 2 型糖尿病的关联靶点是否包含 EGFR？请核查参考分子的记录。','核查人类 EGFR 靶点的 CHEMBL50 参考结构和 IC50 记录。','研究甘草与 2 型糖尿病交集基因的 STRING 网络和 GO、KEGG 富集。','核查人类 DAPK1 的 5AUW 槲皮素共晶口袋并执行参考重对接。','用独立 EGFR 测定核验冻结模型的分类、校准和适用域。','用仓库内真实 ChEMBL 候选库批量筛选 EGFR 候选分子，并按骨架配额排序。','检索 EGFR 抑制剂耐药机制的已发表文献，并核对每条引用的 PMID。','分析上传的表达矩阵，找出差异表达基因并与靶点集合交叉。']
 async function api<T>(path:string, data?:unknown):Promise<T>{
   const r=await fetch('/api'+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-YCG-Action':'local'},body:JSON.stringify(data)})
   const body=await r.json()
@@ -53,7 +53,7 @@ function App(){
     <header><div><small>药尘光 V3.0</small><h1>{project?'项目工作台':'新建研究'}</h1></div><span className="tag">本地工作区</span></header>
     {error&&<p role="alert" className="error">{error}</p>}
     {!project?<section><h2>科学问题</h2><textarea aria-label="科学问题" maxLength={1000} rows={3} value={question} onChange={e=>setQuestion(e.target.value)} placeholder="输入研究问题，或选择下方已有真实数据的案例"/>
-    <div className="actions">{examples.map((s,i)=><button key={s} onClick={()=>{setQuestion(s);setPlan({route:['herb_disease','target','network','redock','egfr_external','screen','literature'][i],rationale:s})}}>{['甘草与糖尿病案例','EGFR 参考物案例','PPI 与富集案例','DAPK1 重对接案例','EGFR 独立核验案例','EGFR 批量筛选案例','文献检索案例'][i]}</button>)}</div>
+    <div className="actions">{examples.map((s,i)=><button key={s} onClick={()=>{setQuestion(s);setPlan({route:['herb_disease','target','network','redock','egfr_external','screen','literature','omics'][i],rationale:s})}}>{['甘草与糖尿病案例','EGFR 参考物案例','PPI 与富集案例','DAPK1 重对接案例','EGFR 独立核验案例','EGFR 批量筛选案例','文献检索案例','组学分析案例'][i]}</button>)}</div>
     <label>计划来源<select value={manual?'manual':'llm'} onChange={e=>setManual(e.target.value==='manual')}><option value="llm">科研助手 · 工具调用</option><option value="manual">研究者手动拟定</option></select></label>
     {manual&&<><label>研究路线{routeSelect}</label><label>选择理由<input value={plan.rationale} onChange={e=>setPlan({...plan,rationale:e.target.value})}/></label></>}
     <button className="primary" disabled={busy||question.trim().length<4||(manual&&!plan.rationale.trim())} onClick={()=>guarded(async()=>{

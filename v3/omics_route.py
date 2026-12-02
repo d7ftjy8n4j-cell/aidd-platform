@@ -1,0 +1,244 @@
+"""The omics route: expression matrix in, evidence out.
+
+The researcher uploads two files: the expression matrix and the sample-group
+table. The platform records both with their digests, runs the analysis that
+matches the data type, and hands off what it found with the omics evidence
+level.
+
+The route refuses the analysis it cannot do honestly. A count matrix needs a
+negative-binomial model for differential expression; the platform does not ship
+one, so it says so instead of reporting a t-test p-value that means nothing
+on that scale.
+"""
+
+import json
+
+from v3 import handoff as ho
+from v3 import omics as om
+
+
+def analyze(state, options, progress, encoded, captures=None):
+    """Run the omics analysis over the uploaded matrix and group table."""
+    sources = state.setdefault("sources", {})
+
+    matrix_raw, matrix_meta = _require(sources, "expression.csv")
+    groups_raw, groups_meta = _require(sources, "samples.csv")
+
+    progress("读取表达矩阵与样本分组")
+    frame = om.parse_matrix(matrix_raw)
+    groups, batches = om.parse_groups(groups_raw, list(frame.columns))
+    data_type = om.detect_data_type(frame)
+
+    progress("数据质量检查（只报告不删除）")
+    qc = om.quality_control(frame, groups)
+    normalised = om.normalise(frame, data_type)
+
+    progress("主成分分析")
+    pca_result = om.pca(normalised)
+
+    progress("差异表达检验" + ("（计数矩阵将被拒绝）" if data_type == "counts" else ""))
+    table = om.differential(normalised, groups, data_type)
+
+    progress("与网络药理学靶点集合交叉")
+    targets = (options or {}).get("targets") or []
+    cross = om.cross_with_targets(table, targets)
+
+    summary = {
+        "route": "omics",
+        "data_type": data_type,
+        "n_features": int(frame.shape[0]),
+        "n_samples": int(frame.shape[1]),
+        "groups": qc["groups"],
+        "batches": sorted({b for b in batches.values() if b}),
+        "quality_control": qc,
+        "pca": {
+            "explained_variance_ratio": pca_result["explained_variance_ratio"],
+            "n_components": pca_result["n_components"],
+        },
+        "differential": {
+            "n_tested": int(len(table)),
+            "n_significant": int(table["significant"].sum()),
+            "fdr": om.FDR,
+            "log2_fold_change_threshold": om.LFC,
+            "test": "Welch t（两组，等方差不假定）",
+        },
+        "target_cross": cross,
+        "source_sha256": {
+            "expression.csv": matrix_meta.get("sha256"),
+            "samples.csv": groups_meta.get("sha256"),
+        },
+        "evidence_level": "omics",
+        "limitations": [
+            "单次切片分析，未建模批次与协变量；批次信息已记录但未校正，"
+            "未校正的批次结构可能抬高假阳性",
+            "只有两组比较；多组设计需另行设计",
+            "不下载 GEO / Expression Atlas，矩阵由研究者上传",
+        ],
+    }
+
+    outputs = {
+        "summary.json": encoded(summary),
+        "tables/differential.csv": table.to_csv(index=False, lineterminator="\n").encode(),
+        "tables/pca.csv": (
+            "\n".join(
+                ["sample,pc1,pc2"]
+                + [
+                    f"{row['sample']},{row['pc1']:.10g},{row['pc2']:.10g}"
+                    for row in pca_result["coordinates"]
+                ]
+            )
+            + "\n"
+        ).encode(),
+        "tables/qc.csv": (
+            "\n".join(
+                ["item,value"]
+                + [
+                    f"n_features,{qc['n_features']}",
+                    f"n_samples,{qc['n_samples']}",
+                    f"features_dropped_incomplete,{qc['features_dropped_incomplete']}",
+                    f"features_dropped_low_variance,{qc['features_dropped_low_variance']}",
+                    f"missing_fraction,{qc['missing_fraction']}",
+                    f"sample_outliers,{len(qc['sample_outliers'])}",
+                    f"small_groups,{'|'.join(qc['small_groups'])}",
+                ]
+            )
+            + "\n"
+        ).encode(),
+        "report.md": _report(summary, table, cross).encode("utf-8"),
+    }
+    doc = _handoff(outputs, summary, table, cross)
+    outputs["handoff.json"] = encoded(doc)
+
+    if captures is not None:
+        from v3 import figures
+
+        captures.update(figures.render_omics(table))
+    return outputs
+
+
+def _require(sources, name):
+    if name not in sources:
+        raise ValueError(f"组学路线需要上传 {name}")
+    return sources[name]
+
+
+def load_uploads(project_id):
+    """Load the two uploaded files for the omics route from the project store.
+
+    The expression matrix and the group table are stored content-addressed, so
+    the archive can pin the exact bytes that were analysed.
+    """
+    from v3 import store
+
+    sources = {}
+    for name, kind in (("expression.csv", "expression"), ("samples.csv", "samples")):
+        raw, meta, sha = store.upload(project_id, kind)
+        sources[name] = (
+            raw,
+            {
+                "url": f"upload:{meta.get('source', 'unknown')}",
+                "method": "upload",
+                "params": {},
+                "retrieved_utc": meta.get("created"),
+                "sha256": sha,
+            },
+        )
+    return sources
+
+
+def _report(summary, table, cross):
+    lines = [
+        "# 表达数据分析 · 待作者审核",
+        "",
+        f"数据类型：{'原始计数' if summary['data_type'] == 'counts' else '对数尺度'}；"
+        f"{summary['n_features']} 个特征 × {summary['n_samples']} 个样本；"
+        f"分组 {summary['groups']}。",
+        f"QC：缺失比例 {summary['quality_control']['missing_fraction']:.2%}，"
+        f"因完整度不足未纳入 {summary['quality_control']['features_dropped_incomplete']} 个特征，"
+        f"因方差过低未纳入 {summary['quality_control']['features_dropped_low_variance']} 个特征，"
+        f"样本离群 {len(summary['quality_control']['sample_outliers'])} 个。**QC 只报告不删除。**",
+        f"PCA 前两个主成分解释方差 "
+        f"{summary['pca']['explained_variance_ratio'][0]:.1%} / "
+        f"{summary['pca']['explained_variance_ratio'][1]:.1%}。",
+        f"差异表达：检验 {summary['differential']['n_tested']} 个特征，"
+        f"经 BH 校正（q < {summary['differential']['fdr']}）且 |log2FC| ≥ "
+        f"{summary['differential']['log2_fold_change_threshold']} 的显著特征 "
+        f"{summary['differential']['n_significant']} 个。",
+    ]
+    if cross["n_targets"]:
+        lines.append(
+            f"靶点交叉：{cross['n_overlapping_genes']} 个特征出现在靶点集合中，"
+            f"其中 {cross['n_significant_overlapping']} 个同时为差异表达特征。"
+            + cross["note"]
+        )
+    else:
+        lines.append("靶点交叉：本次未提供靶点集合，无法交叉。")
+    lines += [
+        "",
+        "**限制**：" + "；".join(summary["limitations"]) + "。",
+    ]
+    return "\n".join(lines)
+
+
+def _handoff(outputs, summary, table, cross):
+    top = table.head(3)
+    names = "、".join(
+        f"{row['feature']}（log2FC {row['log2_fold_change']:+.2f}，q {row['q_value']:.3g}）"
+        for _, row in top.iterrows()
+    )
+    return ho.build(
+        "omics",
+        {k: v for k, v in outputs.items() if k.endswith((".json", ".csv"))},
+        [
+            ho.proposition(
+                "H1",
+                (
+                    f"本次差异表达最显著的特征（{names}）在独立样本中可重复"
+                    if len(top)
+                    else "本次未检出达到阈值的差异表达特征"
+                ),
+                "若独立样本中这些特征的方向与幅度不能重复，则本命题被否定。",
+                "tables/differential.csv",
+                levels=["omics"],
+            ),
+            ho.proposition(
+                "H2",
+                (
+                    f"出现在靶点集合中的 {cross['n_overlapping_genes']} 个特征，"
+                    "其中显著者与既有靶点优先级一致"
+                ),
+                "若显著的重叠特征与既有靶点排序不一致，则本命题被否定。",
+                "tables/differential.csv",
+                levels=["omics", "database"],
+            ),
+        ],
+        [
+            ho.assay_with_design(
+                "靶点表达定量（qPCR / Western blot）",
+                "检验 H1：差异表达结果能否被独立方法重现",
+                "相对表达量与统计区间，含内参与独立重复",
+            ),
+        ],
+        [
+            "核对表达矩阵的来源版本、平台与注释版本",
+            "核对分组表与实验记录，确认样本身份与批次",
+            "审查批次结构：若组别与批次混杂，差异表达结论不成立",
+            "确认矩阵类型：计数矩阵不得直接套用参数检验",
+            "登记未达阈值的特征与阴性结果",
+        ],
+        (
+            "本次为单次切片分析，未建模批次与协变量；差异表达结果只描述本次数据，"
+            "不能替代独立样本验证。"
+        ),
+        does_not_establish=[
+            "平台未执行任何湿实验测量",
+            "差异表达只说明统计关联，不说明因果或机制",
+            "组学证据不得与计算结果相加为单一结论",
+        ],
+        context={
+            "n_features": summary["n_features"],
+            "n_samples": summary["n_samples"],
+            "n_significant": summary["differential"]["n_significant"],
+            "n_overlapping_genes": cross["n_overlapping_genes"],
+        },
+    )

@@ -211,3 +211,18 @@ def render_model(outputs):
     for renderer in _model_renderers():
         figures.update(renderer(outputs))
     return figures
+
+
+def render_omics(table):
+    """Volcano plot and heatmap for the omics route.
+
+    The table is the differential-expression result the route already
+    archived, so the figures cannot disagree with it.
+    """
+    from v3 import omics as om
+
+    figures = {}
+    for fig, stem in ((om.volcano(table), "omics-volcano"),
+                      (om.heatmap(table), "omics-heatmap")):
+        figures.update(_emit(fig, stem))
+    return figures

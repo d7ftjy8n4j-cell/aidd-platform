@@ -35,6 +35,7 @@ def db():
           CREATE TABLE IF NOT EXISTS events(task TEXT NOT NULL REFERENCES tasks(id), stamp TEXT NOT NULL, message TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS structures(project TEXT NOT NULL REFERENCES projects(id), snapshot TEXT NOT NULL, payload BLOB NOT NULL, PRIMARY KEY(project,snapshot));
           CREATE TABLE IF NOT EXISTS candidates(project TEXT NOT NULL REFERENCES projects(id), sha TEXT NOT NULL, payload BLOB NOT NULL, meta TEXT NOT NULL, created TEXT NOT NULL, PRIMARY KEY(project,sha));
+          CREATE TABLE IF NOT EXISTS uploads(project TEXT NOT NULL REFERENCES projects(id), kind TEXT NOT NULL, sha TEXT NOT NULL, payload BLOB NOT NULL, meta TEXT NOT NULL, created TEXT NOT NULL, PRIMARY KEY(project,kind,sha));
           CREATE TABLE IF NOT EXISTS feedback(id TEXT PRIMARY KEY, task TEXT NOT NULL REFERENCES tasks(id),
             parent_sha TEXT NOT NULL, metadata TEXT NOT NULL, raw BLOB NOT NULL, raw_sha TEXT NOT NULL,
             created TEXT NOT NULL, review TEXT, result TEXT);
@@ -197,6 +198,32 @@ def candidates(project_id: str, key: str | None = None) -> tuple[bytes, dict, st
             ).fetchone()
     if row is None:
         raise ValueError("当前项目没有已上传的化合物库")
+    return row["payload"], json.loads(row["meta"]), row["sha"]
+
+
+def add_upload(project_id: str, kind: str, raw: bytes, meta: dict) -> str:
+    """Store one uploaded file (an expression matrix, a group table)."""
+    key = sha256(raw).hexdigest()
+    with db() as c:
+        if c.execute("SELECT 1 FROM projects WHERE id=?", (project_id,)).fetchone() is None:
+            raise KeyError(project_id)
+        c.execute(
+            "INSERT OR IGNORE INTO uploads VALUES(?,?,?,?,?,?)",
+            (project_id, kind, key, raw, json.dumps(meta, ensure_ascii=False, sort_keys=True), now()),
+        )
+    return key
+
+
+def upload(project_id: str, kind: str) -> tuple[bytes, dict, str]:
+    """The newest uploaded file of one kind, with its metadata."""
+    with db() as c:
+        row = c.execute(
+            "SELECT payload, meta, sha FROM uploads WHERE project=? AND kind=? "
+            "ORDER BY rowid DESC LIMIT 1",
+            (project_id, kind),
+        ).fetchone()
+    if row is None:
+        raise ValueError(f"当前项目没有已上传的 {kind}")
     return row["payload"], json.loads(row["meta"]), row["sha"]
 
 

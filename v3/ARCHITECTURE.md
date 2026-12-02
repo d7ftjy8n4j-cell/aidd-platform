@@ -35,7 +35,7 @@ Windows / Linux 主机
 5. 结果写入临时 ZIP → `archive.verify()` **重新跑一遍计算并比对** → 通过后原子改名。
 6. 任一步失败 → `failed` + 可读原因；Worker 崩溃 → 遗留 `running` 在重启时标记为中断。
 
-## 3. 八条路线
+## 3. 九条路线
 
 | 路线 | 输入 | 主要产物 |
 |---|---|---|
@@ -47,6 +47,7 @@ Windows / Linux 主机
 | `screen` | 候选库快照（CSV / SMILES 行） | 打分表、适用域、Lipinski、配额多样性候选清单 |
 | `redock` | RCSB 5AUW、PubChem 3D SDF、RCSB ligand | 姿势、晶体坐标系 RMSD、Vina 日志 |
 | `literature` | Europe PMC 题录（可换检索词） | 引用表（PMID/DOI/声明类型/证据等级）、检索报告 |
+| `omics` | 上传的表达矩阵与样本分组表 | QC 报告、PCA 坐标、差异表达表、火山图与热图、靶点交叉 |
 
 ## 4. 数据契约
 
