@@ -30,7 +30,13 @@ class Form(BaseModel):
     reference: Label
     comparison: Label
     purpose: Literal["method_reference", "project_experiment"] = "method_reference"
-    layout: Literal["paired_csv", "r_sleep"] = "paired_csv"
+    layout: Literal["paired_csv", "r_sleep", "long_csv"] = "paired_csv"
+    #: The kind of wet-lab endpoint the data describe. Recorded so the
+    #: analysis says what was measured, not just what the numbers are.
+    assay: Literal[
+        "cell_viability", "enzyme_activity", "qpcr", "western_blot",
+        "elisa", "binding", "other",
+    ] = "other"
     csv_base64: str = Field(min_length=4, max_length=4 * ((MAX_BYTES + 2) // 3))
 
 
@@ -110,6 +116,13 @@ def measure(raw, meta):
 
 def checked_measure(raw, meta):
     try:
+        if meta.get("layout") == "long_csv":
+            from v3 import wetlab
+
+            try:
+                return wetlab.analyse(raw, meta)
+            except wetlab.WetLabError as exc:
+                raise ValueError(str(exc)) from exc
         return measure(raw, meta)
     except (UnicodeError, csv.Error, ArithmeticError, ValueError) as exc:
         raise ValueError(f"数据校验失败：{exc}") from exc
@@ -141,6 +154,11 @@ def ingest(key: str, task: str, form: Form):
         token = sha256(json.dumps([key, task, parent, metadata, digest]).encode()).hexdigest()
         c.execute("INSERT OR IGNORE INTO feedback(id,task,parent_sha,metadata,raw,raw_sha,created) VALUES(?,?,?,?,?,?,?)",
                   (token, task, parent, metadata, raw, digest, store.now()))
+    if meta.get("layout") == "long_csv":
+        return {"id": token, "csv_sha256": digest, "rows": preview["n_rows"],
+                "n_conditions": preview["n_conditions"],
+                "n_comparisons": len(preview["comparisons"]),
+                "outliers_flagged": len(preview["outliers_flagged"])}
     return {"id": token, "csv_sha256": digest, "n_pairs": preview["n_pairs"], "rows": preview["rows"]}
 
 

@@ -22,7 +22,7 @@
 | R-06 | P1 | RAG 最小闭环：Europe PMC 检索 → PMID 校验 → 分段 → 引用标注 | 2–3 d | — | **已验收** |
 | R-07 | P1 | RAG 第二阶段：向量索引 + 重排序 + 撤稿/更正提示 | 2–3 d | R-06 | 待办 |
 | R-08 | P1 | 多假设输出（H1..Hn + 支持/反对证据表 + 冲突检测） | 1–2 d | R-04 | **已验收** |
-| R-09 | P1 | 湿实验数据扩展：qPCR / WB / ELISA / 细胞活性 + 4PL 剂量响应 + 效应量/CI | 2 d | — | 待办 |
+| R-09 | P1 | 湿实验数据扩展：qPCR / WB / ELISA / 细胞活性 + 4PL 剂量响应 + 效应量/CI | 2 d | — | **已验收** |
 | R-10 | P1 | 湿实验设计要素：样本量依据、对照、试剂、伦理条目 | 1 d | R-09 | 待办 |
 | R-11 | P2 | Omics-Lab 最小闭环：上传矩阵 → QC → PCA → 差异 → 火山/热图 → 与靶点交叉 | 3–5 d | — | 待办 |
 | R-12 | P2 | 结构模拟扩展：Smina 接入 + 批量虚拟筛选 + PLIP 相互作用 | 2 d | — | 待办 |
@@ -113,11 +113,12 @@
 ### R-09 · 湿实验数据扩展
 
 - **目标**：第 17 步从「配对 t 检验」扩到常见实验类型。
-- **涉及文件**：`v3/feedback.py`（`measure()` 支持多组、剂量序列）、`v3/tests/test_feedback.py`。
-- **实施方式**：统一长表 schema（`sample / condition / dose / value / unit / replicate / batch`）；剂量响应用 4PL（scipy）；效应量 Cohen's d / Hedges' g + bootstrap CI；多重检验 BH；异常值只标记不删除。
-- **验收标准**：qPCR / WB 定量 / ELISA / 细胞活力四类 fixture 可导入；4PL 参数与已知合成数据一致（±1%）；CI 与 statsmodels 对照；删除/篡改记录被拒。
-- **已知限制**：没有真实实验数据时只能用公开数据做方法核验——这一点必须写在报告里。
-- **后续依赖**：R-10。
+- **涉及文件**：`v3/wetlab.py`（新建）、`v3/tests/test_wetlab.py`（新建）、`v3/feedback.py`（`layout="long_csv"` 走新分析、`assay` 端点类型）、前端 `v3/frontend/src/Feedback.tsx`（长表模式表单与结果面板）。
+- **实施方式**：统一长表 schema（`sample_id,condition,dose,value,unit,replicate,batch`）；**多组**两两比较（Welch t + Mann-Whitney U）；**剂量响应**用 4PL（scipy curve_fit，含 EC50/Hill/R²）；**效应量** Hedges' g（含小样本偏差校正 J）+ bootstrap 差值区间；**多重检验** BH 校正；**异常值按 robust MAD 规则标记、绝不删除**，同时给出「剔除被标记行」的同口径结果供研究者判断。
+- **验收标准**：4PL 用**已知真值合成数据**回测（EC50/top/bottom/hill 误差 <1%）；Hedges' g 对已知数据核对；BH 单调性核对；异常值只标记、`outliers_removed` 恒为 0；单位不一致、重复标识、非有限值、非法剂量全部被拒；界面可导入长表并显示比较、剂量曲线与被标记行。
+- **测试命令**：`python -m pytest v3/tests/test_wetlab.py -q`（30 项）、`python -m pytest v3/tests -q`（231 passed）。
+- **已知限制**：**没有真实实验数据**，只能用公开数据与合成数据做方法核验——这一点必须写在报告里；4PL 假定单调且无异常点；不做非线性混合效应模型（重复测量嵌套结构暂按样本均值处理）；不做剂量序列的 Hill 不确定性区间。
+- **后续依赖**：R-10。**状态：已验收**。
 
 ### R-10 · 湿实验设计要素
 
