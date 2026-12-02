@@ -1,5 +1,42 @@
 # V3.0 P0 首轮
 
+## 森林内分歧 · 第二十四轮（2026-12-02）
+
+§09 把「模型不确定性」列为要求。此前只有适用域（`in_domain`）——「在不在域内」和
+「这个分数有多稳」是两件事。本轮补后者，并且**只补一个站得住的口径**：集成内部分歧。
+
+**`model.vote_stats()`**
+
+返回 64 棵树叶子概率的均值、population std、5–95 分位与极值。均值与 `predict` 的分数
+逐位相同（有断言），所以它描述的就是归档模型本身，不是另一个模型。
+
+**接线**：`screen` 为候选清单逐条写 `tables/screen_uncertainty.csv`（rank / score /
+vote_std / p05 / p95 / n_trees / 最近训练相似度 / 是否在域），摘要写
+`model_uncertainty`：方法、树数、阈值（`SPREAD_FLAG = 0.05`）、实测数、命中数、最大分歧分子。
+
+**新增表而不是改旧表**：把列加进 `screen_predictions.csv` 会让所有既有归档在复算时报
+「不一致」。新成员属于 `added_members_not_in_archive`，`archive.verify` 一向容忍，旧归档照常通过。
+
+**口径（写进代码与摘要，不是脚注）**：这是集成内部的分歧，**不是抽样置信区间，也未校准**；
+分歧小只说明这组树彼此一致，不说明预测正确。
+
+**实跑（800 候选 / top 20 / 骨架配额）**
+
+```
+complete 复算通过   归档 38 成员
+model_uncertainty: n_trees 64 / n_measured 20 / flag_threshold 0.05 / n_flagged 0
+                   highest_spread_std 0.026486
+```
+
+最大分歧 0.0265 低于 0.05 —— 这本身就是结论：在这批候选上「分歧」几乎不区分分子，
+拿它当筛选依据会误导。摘要 note 写明了这一点。
+
+**测试**：新增 `test_uncertainty.py` 4 项（均值等于 predict、std/分位与手工 numpy 计算一致、
+口径文案、坏结构拒绝）+ `test_screen.py` 断言 1 项；全量 **552 passed / 3 skipped**（97.87 s）。
+
+**文档**：GAPS 的不确定性行改为「已具备（有限口径）」并列出仍未做的抽样不确定度与共形预测、
+FEATURE_MATRIX 新增行、STATE 新增小节、ACCEPTANCE 测试数同步。
+
 ## 离线数据包 + 导出确定性修复 · 第二十三轮（2026-12-02）
 
 P0-15 要求「一个端到端案例能离线复算」。归档自带的 `复算通过` 早已成立，但**换一台机器
