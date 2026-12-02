@@ -191,7 +191,7 @@ def _handoff(outputs, citations, summary):
             ),
         ],
         [
-            ho.assay(
+            ho.assay_with_design(
                 "研究者人工阅读与甄别（题录 → 全文）",
                 "检验 H1/H2：检索集合是否覆盖本研究问题相关的文献",
                 "研究者标注的纳入/排除理由与页码级引用",

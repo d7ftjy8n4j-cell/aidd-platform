@@ -656,18 +656,18 @@ def _handoff(outputs, summary, shortlist):
             ),
         ],
         [
-            ho.assay(
-                "候选分子体外 EGFR 激酶活性测定",
+            ho.assay_with_design(
+                "体外酶活性 / 激酶活性测定",
                 "检验 H1：模型排序能否被真实活性支持",
                 "剂量-反应曲线与 IC50 区间，含已知阳性与阴性对照",
             ),
-            ho.assay(
-                "细胞水平抗增殖与选择性",
+            ho.assay_with_design(
+                "细胞活性（viability / proliferation）",
                 "检验活性是否转化为细胞效应并评估脱靶",
                 "细胞活力 IC50 与对照细胞系比值",
             ),
-            ho.assay(
-                "成药性验证（溶解度 / 渗透性 / 代谢稳定性）",
+            ho.assay_with_design(
+                "细胞活性（viability / proliferation）",
                 "检验 H3：计算属性是否与实测一致",
                 "溶解度、Caco-2 或 PAMPA 渗透性、微粒体半衰期",
             ),

@@ -245,17 +245,17 @@ def trained_handoff(output, metrics, model_id):
         ),
     ]
     assays = [
-        ho.assay(
+        ho.assay_with_design(
             "新骨架分子的体外活性测定",
             "检验 H1/H2：模型排序与判定能否被真实活性支持",
             "剂量-反应曲线与 IC50 区间，含已知阴性与阳性对照",
         ),
-        ho.assay(
+        ho.assay_with_design(
             "真实阴性对照集构建",
             "检验 H2：补充模型从未见过的无活性分子",
             "经实验确认无活性的分子数与比例",
         ),
-        ho.assay(
+        ho.assay_with_design(
             "独立化学空间抽样验证",
             "检验 H3：在骨架分布之外重估性能",
             "预先固定的抽样方案与重算指标",
@@ -334,17 +334,17 @@ def target_handoff(output, route, summary, ic50_nM):
         output,
         propositions,
         [
-            ho.assay(
+            ho.assay_with_design(
                 "参考物浓度-响应测定（如激酶活性或细胞增殖）",
                 "检验 H1：存档活性数值能否在独立条件下重现",
                 "IC50 与置信区间，含阳性与溶剂对照",
             ),
-            ho.assay(
+            ho.assay_with_design(
                 "结构确证（如高分辨质谱与手性分析）",
                 "检验 H2：参考物身份与纯度是否支持靶点归属",
                 "分子量与立体化学确证结果",
             ),
-            ho.assay(
+            ho.assay_with_design(
                 "交集靶点表达或活性定量",
                 "检验 H3：跨库交集是否具有实验可观测的一致性",
                 "相对表达量与统计区间",

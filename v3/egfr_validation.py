@@ -279,17 +279,17 @@ def external_handoff(outputs, summary, gates, passed_label):
         ),
     ]
     assays = [
-        ho.assay(
-            "候选分子体外活性测定（如激酶活性 IC50）",
+        ho.assay_with_design(
+            "体外酶活性 / 激酶活性测定",
             "检验 H2：模型的阳性判定能否被真实活性支持",
             "剂量-反应曲线与 IC50 区间，含阳性与溶剂对照",
         ),
-        ho.assay(
+        ho.assay_with_design(
             "前瞻性盲法样本评估",
             "检验 H1：在未用于调参的独立样本上重估特异度与灵敏度",
             "预先注册的样本集合与固定决策阈值",
         ),
-        ho.assay(
+        ho.assay_with_design(
             "结构类似性与适用域验证",
             "检验 H3：域内外分层后的实测活性差异",
             "按 Tanimoto 分层统计的实测活性比例",

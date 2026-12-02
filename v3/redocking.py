@@ -256,17 +256,17 @@ def redock_handoff(outputs, summary, rows):
             ),
         ],
         [
-            ho.assay(
-                "结合亲和力测定（如 SPR / ITC）",
+            ho.assay_with_design(
+                "亲和力测定（SPR / ITC / MST）",
                 "检验对接评分与实际亲和力的关系",
                 "平衡解离常数与拟合模型",
             ),
-            ho.assay(
+            ho.assay_with_design(
                 "共晶或冷冻电镜结构解析",
                 "检验 H1：预测姿势能否被直接观测",
                 "电子密度中的配体构象",
             ),
-            ho.assay(
+            ho.assay_with_design(
                 "位点定向突变",
                 "检验 H3：口袋残基是否为结合所必需",
                 "突变前后的亲和力变化",

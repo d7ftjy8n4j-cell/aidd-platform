@@ -168,18 +168,18 @@ def network_handoff(outputs, summary, ranking, enrichment, groups):
     )
 
     assays = [
-        ho.assay(
-            "靶点表达定量（如 qPCR / Western blot）",
+        ho.assay_with_design(
+            "靶点表达定量（qPCR / Western blot）",
             "检验 H1：核心靶点在疾病模型与对照间的表达差异",
             "相对表达量与统计区间，含内参与独立重复",
         ),
-        ho.assay(
+        ho.assay_with_design(
             "通路活性读出（如磷酸化蛋白或报告基因）",
             "检验 H2/H3：显著富集通路是否受处理调节",
             "通路关键节点的磷酸化或转录活性",
         ),
-        ho.assay(
-            "细胞活力与剂量响应",
+        ho.assay_with_design(
+            "细胞活性（viability / proliferation）",
             "确认处理浓度不以致细胞毒性混淆通路效应",
             "剂量-反应曲线与半数抑制浓度区间",
         ),

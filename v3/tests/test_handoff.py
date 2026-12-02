@@ -27,7 +27,7 @@ def build(**overrides):
         route="network",
         evidence=evidence(),
         propositions=props(*GOOD),
-        assays=[ho.assay("qPCR", "检验 H1", "相对表达")],
+        assays=[ho.assay_with_design("qPCR", "检验 H1", "相对表达")],
         review_items=["核对药材批次"],
         limitation="阈值依赖数据库版本。",
     )
@@ -53,7 +53,22 @@ def test_handoff_carries_no_protocol_language():
     """It may name assay categories; it must not prescribe dose, n or duration."""
     doc = build()
     text = " ".join(
-        [a["category"] + a["purpose"] + a["readout"] for a in doc["suggested_assays"]]
+        [
+            " ".join(
+                [
+                    a["category"],
+                    a["purpose"],
+                    a["readout"],
+                    *[
+                        str(item)
+                        for key, values in a.items()
+                        if isinstance(values, list)
+                        for item in values
+                    ],
+                ]
+            )
+            for a in doc["suggested_assays"]
+        ]
         + [doc["limitation"]]
     ).lower()
     for forbidden in ("mg/kg", "μm", "umol", "n=6", "n = 6", "给药剂量", "随机分组"):

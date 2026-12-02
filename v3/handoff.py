@@ -111,13 +111,64 @@ def proposition(key, statement, falsifier, supported_by, levels=None):
     }
 
 
-def assay(category, purpose, readout):
-    """A measurement *category*. Never a protocol, never a dose, never an n."""
-    return {
+def assay(category, purpose, readout, *, controls=None, statistics=None,
+          sample_size_basis=None, reagents=None, ethics=None):
+    """A measurement *category* and the design elements a lab needs to run it.
+
+    The platform still writes no protocol: no dose, no concentration, no
+    duration and no absolute sample size. What it does supply is the *shape*
+    of the design a reviewer would have to fill in:
+
+    * `controls` — the positive and negative controls the assay needs;
+    * `statistics` — the primary and secondary readouts and the planned test;
+    * `sample_size_basis` — the effect and power the size should be derived
+      from, not a number;
+    * `reagents` — the reagents and equipment the assay category implies;
+    * `ethics` — the safety and ethics items that must be cleared.
+
+    Every field is optional so a route can state only what it actually knows.
+    `validate()` requires the design elements on a handoff, because a
+    "suggested assay" that says nothing about controls or statistics is not
+    something a lab can act on.
+    """
+    entry = {
         "category": _text(category, "assay.category", limit=120),
         "purpose": _text(purpose, "assay.purpose"),
         "readout": _text(readout, "assay.readout"),
     }
+    for key, value in (
+        ("controls", controls),
+        ("statistics", statistics),
+        ("sample_size_basis", sample_size_basis),
+        ("reagents", reagents),
+        ("ethics", ethics),
+    ):
+        if value is None:
+            continue
+        if isinstance(value, str):
+            value = [value]
+        if not isinstance(value, (list, tuple)):
+            raise HandoffError(f"assay.{key} 必须是字符串或字符串列表")
+        entry[key] = [_text(v, f"assay.{key}", limit=300) for v in value]
+    return entry
+
+
+#: The design elements a suggested assay must carry before a reviewer can
+#: act on it. A handoff may not ship an assay that names a measurement and
+#: nothing else.
+REQUIRED_ASSAY_FIELDS = ("controls", "statistics", "sample_size_basis")
+
+
+def assay_with_design(category, purpose, readout, extra=None):
+    """An assay with the shared design elements filled in.
+
+    The templates live in `v3/design.py` so every route proposes the same
+    shape of design and the wording stays consistent. `extra` overrides
+    individual elements for a route that knows something more specific.
+    """
+    from v3.design import design_for
+
+    return assay(category, purpose, readout, **design_for(category, extra))
 
 
 def level_line(doc):
@@ -176,6 +227,13 @@ def build(
         raise HandoffError("交接至少需要一类建议测定")
     if len(assays) > MAX_ASSAYS:
         raise HandoffError(f"建议测定数量超过 {MAX_ASSAYS}")
+    for entry in assays:
+        missing = [f for f in REQUIRED_ASSAY_FIELDS if not entry.get(f)]
+        if missing:
+            raise HandoffError(
+                f"建议测定「{entry['category']}」缺少设计要素：{'、'.join(missing)}。"
+                "交接必须给出对照、统计计划与样本量依据。"
+            )
     if len(review_items) > MAX_REVIEW_ITEMS:
         raise HandoffError(f"审核项数量超过 {MAX_REVIEW_ITEMS}")
 
@@ -297,4 +355,10 @@ def validate(doc):
             raise HandoffError(f"命题 {item['id']} 的证据未绑定摘要")
     if doc.get("signature", {}).get("signed_by_platform") is not False:
         raise HandoffError("平台不得声称已签署实验交接")
+    for entry in doc.get("suggested_assays") or []:
+        missing = [f for f in REQUIRED_ASSAY_FIELDS if not entry.get(f)]
+        if missing:
+            raise HandoffError(
+                f"建议测定「{entry.get('category', '')}」缺少设计要素：{'、'.join(missing)}"
+            )
     return True
