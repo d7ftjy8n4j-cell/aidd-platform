@@ -19,6 +19,9 @@ The bytes are deterministic for the same inputs: no timestamps, no random ids.
 """
 
 import io
+import re
+import zipfile
+from datetime import datetime, timezone
 
 import pandas as pd
 
@@ -74,11 +77,62 @@ def _tables(outputs: dict) -> dict:
     return found
 
 
+#: Both Office formats stamp their core properties with the wall clock, which
+#: would make two exports of identical results differ. They are pinned to a fixed
+#: instant so "byte-stable export" is a fact and not a hope.
+FIXED_STAMP = datetime(2026, 1, 1, tzinfo=timezone.utc)
+FIXED_AUTHOR = "ycg-research"
+
+#: ZIP entry timestamps are also wall-clock by default in both writers, so the
+#: package is rewritten with a fixed stamp after saving.
+ZIP_STAMP = (1980, 1, 1, 0, 0, 0)
+
+
+W3CDTF = "2026-01-01T00:00:00Z"
+
+
+def _pin_core_xml(data: bytes) -> bytes:
+    """Overwrite the W3CDTF stamps openpyxl/docx write at save time."""
+    text = data.decode("utf-8")
+    for tag in ("dcterms:created", "dcterms:modified"):
+        text = re.sub(
+            rf"(<{tag}[^>]*>)[^<]*(</{tag}>)", rf"\g<1>{W3CDTF}\g<2>", text
+        )
+    return text.encode("utf-8")
+
+
+def _normalize_zip(raw: bytes) -> bytes:
+    source = zipfile.ZipFile(io.BytesIO(raw))
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as target:
+        for info in source.infolist():
+            data = source.read(info.filename)
+            if info.filename.endswith("docProps/core.xml"):
+                data = _pin_core_xml(data)
+            fresh = zipfile.ZipInfo(info.filename, date_time=ZIP_STAMP)
+            fresh.compress_type = zipfile.ZIP_DEFLATED
+            fresh.external_attr = info.external_attr
+            target.writestr(fresh, data)
+    return buffer.getvalue()
+
+
+def _pin_docx(document):
+    properties = document.core_properties
+    properties.created = FIXED_STAMP
+    properties.modified = FIXED_STAMP
+    properties.last_printed = FIXED_STAMP
+    properties.author = FIXED_AUTHOR
+    properties.last_modified_by = FIXED_AUTHOR
+    properties.revision = 1
+    properties.title = "药尘光 V3.0 研究结果（自动生成）"
+    return document
+
+
 def docx_bytes(summary: dict, report: str, tables: dict) -> bytes:
     """Assemble one Word document from the summary, the report and the tables."""
     from docx import Document
 
-    document = Document()
+    document = _pin_docx(Document())
     route = summary.get("route", "研究")
     document.add_heading(f"药尘光 V3.0 · {route} 研究结果", level=1)
     document.add_paragraph(
@@ -134,7 +188,7 @@ def docx_bytes(summary: dict, report: str, tables: dict) -> bytes:
 
     buffer = io.BytesIO()
     document.save(buffer)
-    return buffer.getvalue()
+    return _normalize_zip(buffer.getvalue())
 
 
 def xlsx_bytes(tables: dict, summary: dict | None = None) -> bytes:
@@ -147,6 +201,10 @@ def xlsx_bytes(tables: dict, summary: dict | None = None) -> bytes:
     from openpyxl import Workbook
 
     workbook = Workbook()
+    workbook.properties.created = FIXED_STAMP
+    workbook.properties.modified = FIXED_STAMP
+    workbook.properties.creator = FIXED_AUTHOR
+    workbook.properties.lastModifiedBy = FIXED_AUTHOR
     workbook.remove(workbook.active)
     for name, frame in tables.items():
         stem = name.split("/")[-1].removesuffix(".csv")[:31] or "sheet"
@@ -173,7 +231,7 @@ def xlsx_bytes(tables: dict, summary: dict | None = None) -> bytes:
             sheet.append(["说明", "本次没有可导出的表格，也没有标量摘要"])
     buffer = io.BytesIO()
     workbook.save(buffer)
-    return buffer.getvalue()
+    return _normalize_zip(buffer.getvalue())
 
 
 def attach(outputs: dict, summary: dict) -> dict:

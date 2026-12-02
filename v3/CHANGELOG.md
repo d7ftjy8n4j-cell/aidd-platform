@@ -1,5 +1,48 @@
 # V3.0 P0 首轮
 
+## 离线数据包 + 导出确定性修复 · 第二十三轮（2026-12-02）
+
+P0-15 要求「一个端到端案例能离线复算」。归档自带的 `复算通过` 早已成立，但**换一台机器
+重跑**不行：`YCG_OFFLINE=1` 下 `egfr_rf` 直接失败，因为本地 HTTP 缓存里没有
+`target/CHEMBL203.json`。也就是说第三方只能验证一份已存在的归档，不能自己跑一遍。
+
+**`v3/offline_pack.py`（新）**
+
+- `export`：把缓存逐条导出为内容寻址 pack（`blobs/<sha256>` + `pack.json` 记录
+  url / params / 摘要 / 抓取时间 / 上游版本）。缓存自带的摘要与负载不符时**拒绝导出**，
+  不把这个矛盾传下去；
+- `verify`：逐条重算 SHA-256 与长度，缺文件或摘要不符即报错；
+- `install`：先 `verify`，再写回工作区缓存，`fetched_epoch` 保留原始抓取时间；
+- CLI：`python -m v3.offline_pack export|verify|install`。
+
+**离线读取的新鲜度语义（`dataservices.py`）**
+
+离线模式命中缓存时**不再因 TTL 过期而拒绝**——没有别的来源，仅因「旧」就拒用一份摘要
+已校验的副本，会让每个离线包到期作废。取而代之：返回 `freshness: stale|fresh` 与
+`cache_age_s`，让调用方看见数据有多旧。在线模式 TTL 行为不变（有测试）。
+
+**实证（同一台机、只改缓存）**
+
+```
+装上 pack： YCG_OFFLINE=1 → egfr_rf → complete 复算通过
+清空缓存： YCG_OFFLINE=1 → egfr_rf → DataServiceError: 离线复算缺少缓存：
+           https://www.ebi.ac.uk/chembl/api/data/target/CHEMBL203.json（来源 chembl）
+```
+
+**顺带修掉一个真缺陷：Word/Excel 导出并不逐位稳定**
+
+全量测试在本轮第一次跑出 `test_the_export_is_deterministic` 失败——单独跑却通过。
+原因：python-docx 与 openpyxl 在保存时写入**当前时间**（`dcterms:created/modified`）
+和 ZIP 条目时间戳，所以同一份结果隔一秒导出就不同；旧测试两次调用落在同一秒，掩盖了它。
+修复：固定 core properties、保存后把包内 `docProps/core.xml` 的时间戳钉成常量、
+ZIP 条目用固定 `date_time` 重写。测试改为中间 `sleep(1.2)`，让它以后真的能抓到这类回归。
+
+**测试**：新增 `test_offline_pack.py` 9 项（导出/校验/篡改检测/缺文件/安装后离线可读/
+过期副本仍可用且标注/在线仍会重取/无缓存仍拒绝），全量 **547 passed / 3 skipped**（91.40 s）。
+
+**文档**：GAPS 新增离线包行、STATE 增「离线重跑（第三方）」小节、FEATURE_MATRIX 新增行、
+ACCEPTANCE 测试数同步。
+
 ## 模型归因（SHAP）· 第二十二轮（2026-12-02）
 
 §09 要求 SHAP 模型解释。此前 `v3/` 里没有 `import shap`，也没有任何归因产物——

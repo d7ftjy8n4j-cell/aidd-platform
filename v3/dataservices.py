@@ -193,11 +193,27 @@ class Client:
             want_offline = os.getenv("YCG_OFFLINE", "").lower() in {"1", "true", "yes"}
         caching = os.getenv("YCG_HTTP_CACHE", "1").lower() not in {"0", "false", "no"}
         path = self._cache_path(url, params)
-        cached = self._read_cache(path, policy.cache_ttl_s) if caching else None
+        # In offline mode a present copy is used regardless of age: there is no
+        # other source, and refusing a digest-verified copy only because it is
+        # old would make every offline pack expire. The age is reported instead
+        # so the caller can see how stale the answer is.
+        ttl = None if want_offline else policy.cache_ttl_s
+        cached = self._read_cache(path, ttl) if caching else None
         if cached is not None:
             raw, meta = cached
             served = dict(meta)
+            fetched = meta.get("fetched_epoch")
+            age = None
+            if isinstance(fetched, (int, float)):
+                age = max(0.0, time.time() - float(fetched))
+            stale = (
+                policy.cache_ttl_s is not None
+                and age is not None
+                and age > policy.cache_ttl_s
+            )
             served["cache"] = "hit"
+            served["cache_age_s"] = None if age is None else round(age, 3)
+            served["freshness"] = "unknown" if age is None else ("stale" if stale else "fresh")
             served["served_utc"] = _utc()
             return Document(raw, served)
         if want_offline:

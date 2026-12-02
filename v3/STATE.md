@@ -31,6 +31,16 @@ python -m v3.start --port 8000         # API + 已构建前端 + 单 Worker
 
 访问 `http://localhost:8000`。`TrustedHost` 只放行 `localhost`/`127.0.0.1`/`[::1]`。
 
+## 离线重跑（第三方）
+```bash
+python -m v3.offline_pack export v3/local/offline-packs/egfr-pack   # 从当前缓存导出
+python -m v3.offline_pack verify v3/local/offline-packs/egfr-pack   # 逐条校验 SHA-256
+python -m v3.offline_pack install v3/local/offline-packs/egfr-pack  # 装回工作区缓存
+YCG_OFFLINE=1 python -m v3.start --port 8000                       # 之后可按路线重跑
+```
+离线模式下缓存即使超过 TTL 也会被使用，但会报告 `freshness: stale` 与 `cache_age_s`；
+完全没有缓存时仍然明确失败并给出 URL，不联网补取、不用替代数据。
+
 ## 容器化
 
 ```bash
@@ -70,7 +80,7 @@ docker compose up --build              # api + worker，共享 studio-data 卷
 
 ```bash
 # V3（需要 conda ycg-v3 与 v3.bootstrap）
-python -m pytest v3/tests -q                       # 538 passed, 3 skipped
+python -m pytest v3/tests -q                       # 547 passed, 3 skipped
 
 # Pharm-Lab（独立仓库，需 matplotlib-venn / pyvis）
 cd ../pharm-lab && python -m unittest discover -s tests   # 13 tests, skipped=2

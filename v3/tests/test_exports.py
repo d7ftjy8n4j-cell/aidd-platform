@@ -114,8 +114,17 @@ def test_an_unparsable_table_is_skipped_rather_than_invented(monkeypatch):
 
 
 def test_the_export_is_deterministic():
+    """Two exports of the same results must match, even a second apart.
+
+    Both Office formats stamp core properties with the wall clock by default; the
+    sleep is what makes this test catch that (it previously passed only because
+    both calls landed in the same second).
+    """
+    import time
+
     out = outputs({"tables/t.csv": csv_bytes([("a", 1)], ["k", "v"])})
     first = exports.attach(out, {"route": "md", "n": 1})
+    time.sleep(1.2)
     second = exports.attach(out, {"route": "md", "n": 1})
     assert first["tables.xlsx"] == second["tables.xlsx"]
     assert first["report.docx"] == second["report.docx"]
