@@ -31,7 +31,7 @@
 | KNIME 列定义导出 | **A** | `v3/knime.py` + 归档自动附加 `knime/columns.json`、`knime/README.md`；类型按归档值推断并记录理由与缺失数；无表格路线给说明。实测 egfr_rf 归档 30 成员、1606 行 6 列类型正确 |
 | Venn（两侧靶点） | **A** | `tables/target_sets.csv` + `figures.venn_targets`；计数从归档表重算，表缺失即不出图（旧归档不会被估计的图污染）；实测 herb_disease 交集 42、归档 26 成员含四张图 |
 | 本地文献索引（上传/分段/BM25/去重） | **A（词法）** | `v3/rag_index.py` + `POST /paper-files`；`literature` 路线实跑 1 篇 / 4 段 / 命中 3 条，归档含 `tables/passages.csv` 与 `summary.local_literature_index`，报告写明「词法检索，不是神经语义检索」 |
-| 前端四中心 | **A** | `Centers.tsx`：文献（Europe PMC 检索→PMID 核对→题录表）、证据（任务/模型/卡片摘要/残差/下载）、系统（`/api/system`）；`tsc --noEmit` 与 `vite build` 通过，`/` 实测 200 |
+| 前端五中心 | **A** | `Centers.tsx` + `Workflow.tsx` + `OutputsCentre.tsx`：文献（Europe PMC 检索→PMID 核对→题录表）、论文与成果（归档索引→图表/数据表/报告/科研包）、证据（任务/模型/卡片摘要/残差/下载）、系统（`/api/system`）、编排画布；`tsc --noEmit` 与 `vite build` 通过，`/` 实测 200 |
 | 系统自检接口 | **A** | `GET /api/system`：11 路线、引擎 installed=[vina] / supported=[smina,vina]、Open Babel 路径、可选组件 openmm/shap/docx/openpyxl 均 True（本机实测）、离线与缓存策略；5 项测试含「不返回密钥」 |
 | 森林内分歧（不确定性口径） | **A（有限口径）** | `model.vote_stats`：64 棵树 std/分位；`tables/screen_uncertainty.csv` + `summary.model_uncertainty`；实测 20 候选最大分歧 0.0265、阈值 0.05 命中 0；口径写明「不是置信区间、未校准」 |
 | 模型归因（置换 SHAP） | **A** | `v3/explain.py`：解释归档森林本身（`score_features` 同一遍历），背景 40 个训练分子等距抽样，`shap` 0.54.1；`screen` 前 3 名实跑加性残差 8.88e-16，`tables/shap_contributions.csv` + `figures/screen-shap` 四格式；口径写明「不是因果证据」 |

@@ -104,7 +104,7 @@
 | 功能中心划分 | **部分具备（五入口）** | 前端拆出五个入口：**科研工作台**（13 条路线流程）、**科研编排**（React Flow 画布，节点=该路线登记的步骤）、**文献中心**（Europe PMC 检索 + PMID 核对）、**证据中心**（任务 × 模型 ID × 卡片摘要 × 加性残差 × 科研包下载）、**系统管理**（`GET /api/system`）。原指令的 12 中心仍未逐一对齐（论文与成果中心尚未独立成页） |
 | React Flow 科研工作流可视化 | **已具备（2026-12-03）** | `frontend/src/Workflow.tsx`（`@xyflow/react` 13.0.3）：节点取 `GET /api/routes` 登记的步骤，顺序即执行顺序；状态只显示任务级状态并**明写不做步骤级推断**；无路线时显示空态。`npm run build`（tsc --noEmit + vite）通过，产物含该组件 |
 | 系统与模型管理 | **已具备（本轮）** | `GET /api/system` + 前端「系统管理」：Python/包版本、实现文件摘要、已装/支持引擎、Open Babel 与 PLIP 路径、可选组件（openmm/shap/docx/openpyxl）布尔值、离线与缓存策略。**不返回任何密钥**（有测试） |
-| 论文与成果中心 | **部分** | 归档内已有 Word/Excel/图表与 `report.md`；尚无独立中心页 |
+| 论文与成果中心 | **已具备（2026-12-03）** | `v3/paper_outputs.py` 归档索引（图表按 stem 归并、格式按 svg→png→pdf→tiff 排序、CSV 行数取自文件、无法归类成员照实列出）+ `GET .../artifacts` 与 `GET .../artifact?path=`（成员必须是该归档内已存在的路径，路径穿越 422、缺失 404、一律 `nosniff` + `CSP sandbox`，SVG 不会在站点源里执行）+ 前端「论文与成果」页。12 项测试，含真实归档的行数与图表断言 |
 | PPI 节点交互、分子三维交互 | **已具备** | `ScienceViews.tsx`（Cytoscape + 3Dmol） |
 
 ### §18 论文级成果输出
