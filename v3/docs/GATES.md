@@ -29,12 +29,12 @@
 | P0-12 对接引擎真实执行并返回结构结果 | 通过 | `docking_batch` 3/3 成功；`redock` 9 姿势、重原子 RMSD 0.7403 Å（Vina 1.2.5）；**PLIP 实装后**共晶配体 16 条相互作用（疏水 7、氢键 9）入 `tables/plip_interactions.csv`，并出 `figures/docking-interactions.*` | **是（5 项 + 真跑）** | `pytest v3/tests/test_redock_engine.py v3/tests/test_figures_plip.py -q` |
 | P0-13 长任务可提交/查询/取消/恢复 | 通过 | `test_review_and_cancel`、`test_interrupted_worker_can_resubmit`、`test_second_approval_while_a_task_is_active_is_refused`；`stress_probe.py` 8 并发 | **是（2 项）** | `pytest v3/tests/test_studio.py -k "cancel or resubmit" -q` |
 | P0-14 关键结果可追溯至原始数据 | 通过 | 归档 `source-index.json` + `manifest.json`（实现哈希）；`archive.verify` 逐成员 SHA-256 | **是（E2E）** | `python -m v3.e2e_demo` |
-| P0-15 至少一个端到端案例完成复算 | 通过 | E2E：`byte-identical`、6 成员、偏差 0.0；转录见 `docs/E2E-DEMO.md`；本轮复跑（`generate` 路线，任务 154.9 s，复算 230.8 s） | **是（本轮）** | `python -m v3.e2e_demo` |
+| P0-15 至少一个端到端案例完成复算 | 通过 | E2E：`byte-identical`、6 成员、偏差 0.0；转录见 `docs/E2E-DEMO.md`；本轮复跑（`generate` 路线，任务 152.9 s，复算 229.6 s） | **是（本轮）** | `python -m v3.e2e_demo` |
 | P0-16 AI 不得绕过科研质量与权限门禁 | 通过 | `toolregistry.py` 只有 `read`/`propose`，无 `execute`；`test_model_schema_rejects_unregistered_action`；`test_plan_cannot_drop_explicit_intersection`（409） | **是（离线层 20 项）** | `pytest v3/tests/test_llm_layer.py -q` |
 | P0-17 湿实验方案绑定计算证据 | 通过 | 9 个模块调用 `attach_levels`（`generate/md/omics/science/network/screen/redock/egfr_validation/literature`）；命题带 `falsifier`；E2E 断言 `signed_by_platform is False` | **是（30 项 + E2E）** | `pytest v3/tests/test_handoff.py -q` |
 | P0-18 真实实验数据可导入并分析 | 通过 | 配对检验 + R `sleep` 公开数据核验（1.58 / CI [0.700,2.460]）；出图端点两条：`kind=paired`（哑铃 + 区间）与 `kind=dose`（4PL + EC50 bootstrap 区间，曲线不越出实测浓度范围） | 是（出图 11 项） | `pytest v3/tests/test_feedback.py v3/tests/test_figures_wetlab.py -q` |
 | P0-19 科研报告与真实计算结果一致 | 通过 | 报告由 `summary.json` 生成；`test_summary_and_report_share_the_same_numbers`；E2E 断言报告含「这不是活性预测」 | **是（2 项）** | `pytest v3/tests/test_gnn_route.py -k report -q` |
-| P0-20 历史测试通过 + 新增核心功能有测试 | 通过 | 确定性跑法 `823 passed, 3 skipped, 6 deselected`（`network` 标记排除 6 项联网用例：身份路线 1 + 标识解析实测 5）；全量含联网口径见下 | **是** | `pytest v3/tests -q -m "not network"` |
+| P0-20 历史测试通过 + 新增核心功能有测试 | 通过 | 确定性跑法 `875 passed, 3 skipped, 9 deselected`（`network` 标记排除 9 项联网用例：身份路线 1 + 标识解析实测 5 + GEO 实测 3）；全量含联网口径见下 | **是** | `pytest v3/tests -q -m "not network"` |
 | P0-21 依赖缺失与网络故障正确处理 | 通过 | 离线包缺缓存**点名 URL**；PDF 缺后端 / 无文本层分别报错；`dataservices` 404 不重试、429 重试 | **是（22 项）** | `pytest v3/tests/test_offline_pack.py v3/tests/test_pdf.py -q` |
 | P0-22 无已知严重密钥泄露或数据隔离缺陷 | **部分** | `TrustedHost` 只放行回环；写操作需 `X-YCG-Action`；`/api/system` 不含密钥（逐个 needle 检查）；路径穿越 404。**缺口**：无多租户鉴权，默认单机 | **是（6 项）** | `pytest v3/tests/test_hardening.py -k "host or header" -q` |
 | P0-23 原创性与第三方依赖说明完整 | 通过 | `ORIGINALITY.md`；`THIRD_PARTY_NOTICES.md` 含 ChEMBL/TCMSP 授权状态与 torch/PyG/React Flow/pypdf 条目 | 是（本轮补 3 条） | `grep -c "MIT\|CC BY" v3/THIRD_PARTY_NOTICES.md` |
@@ -72,8 +72,8 @@ test_paper_outputs.py                       12 passed
 test_figures_plip.py + test_docking.py      31 passed, 2 skipped
 test_wetlab.py + test_feedback.py +
   test_figures_wetlab.py                    84 passed
-python -m v3.e2e_demo                       完整通过（任务 154.9 s，复算 230.8 s，byte-identical，6 成员，偏差 0.0）
-pytest v3/tests -q -m "not network"         823 passed, 3 skipped, 6 deselected（233 s）
+python -m v3.e2e_demo                       完整通过（任务 152.9 s，复算 229.6 s，byte-identical，6 成员，偏差 0.0）
+pytest v3/tests -q -m "not network"         875 passed, 3 skipped, 9 deselected（239 s）
 ```
 
 联网用例本轮的情况：`test_identity_route.py` 失败两次（90 s 超时×3、ChEMBL HTTPError），
