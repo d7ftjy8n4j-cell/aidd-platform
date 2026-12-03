@@ -26,7 +26,7 @@ import hashlib
 import json
 import os
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlencode, urlparse
@@ -78,6 +78,46 @@ SOURCES: dict[str, Source] = {
 #: Used when a URL does not match a registered source: conservative, and named
 #: so the provenance record says the policy was a default and not a decision.
 UNKNOWN_SOURCE = Source("unknown", "", 1.0, 3_600.0, (10.0, 60.0), 2)
+
+
+def _env_number(name, cast):
+    """One numeric override from the environment, or None when absent/invalid.
+
+    An unparseable value is ignored rather than raising: a typo in an environment
+    variable should not stop a study, but the effective policy is reported by
+    `/api/system` so the override that did *not* take effect is visible.
+    """
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return None
+    try:
+        value = cast(raw.strip())
+    except (TypeError, ValueError):
+        return None
+    if value <= 0:
+        return None
+    return value
+
+
+def with_env_overrides(source: Source) -> Source:
+    """Apply ``YCG_HTTP_TIMEOUT`` / ``YCG_HTTP_RETRIES`` to one policy.
+
+    These names were documented as working long before they were read: the only
+    places that mentioned them were the failure message and the system endpoint,
+    so setting them changed nothing except what `/api/system` echoed. Reading them
+    here is what makes the documentation true; the tests check both the override
+    and the fact that an absent variable leaves the policy untouched.
+    """
+    timeout = _env_number("YCG_HTTP_TIMEOUT", float)
+    retries = _env_number("YCG_HTTP_RETRIES", int)
+    if timeout is None and retries is None:
+        return source
+    connect, read = source.timeout
+    return replace(
+        source,
+        timeout=(connect, read if timeout is None else timeout),
+        retries=source.retries if retries is None else max(1, retries),
+    )
 
 
 def source_for(url: str) -> Source:
@@ -187,7 +227,7 @@ class Client:
         Raises `DataServiceError` when the document cannot be obtained and no
         cached copy is available. Never returns a substitute.
         """
-        policy = source or source_for(url)
+        policy = with_env_overrides(source or source_for(url))
         want_offline = self._offline if offline is None else offline
         if want_offline is None:
             want_offline = os.getenv("YCG_OFFLINE", "").lower() in {"1", "true", "yes"}
@@ -316,7 +356,28 @@ def vendored_transport(url: str, params: dict | None, timeout: tuple[float, floa
     including whether it must be a POST — stays with the vendored client.
     """
     import requests
-    from lab import research
+
+    # The vendored client lives in the pinned Pharm-Lab clone, which is only
+    # importable once that directory is on sys.path. Doing it here keeps this
+    # module usable on its own instead of depending on v3.science having been
+    # imported first for the side effect.
+    import sys
+
+    from v3.bootstrap import PHARM
+
+    if not (PHARM / "lab" / "research.py").is_file():
+        raise DataServiceError(
+            "取数传输层尚未就绪：v3/vendor/pharm-lab 不存在。请先运行 python -m v3.bootstrap。"
+        )
+    if str(PHARM) not in sys.path:
+        sys.path.insert(0, str(PHARM))
+    try:
+        from lab import research
+    except ImportError as exc:  # pragma: no cover - import-order guard
+        raise DataServiceError(
+            "取数传输层尚未就绪：lab 包导入失败"
+            f"（{type(exc).__name__}: {exc}）。请先运行 python -m v3.bootstrap。"
+        ) from exc
 
     class _TimeoutProxy:
         def __init__(self, module, timeout):

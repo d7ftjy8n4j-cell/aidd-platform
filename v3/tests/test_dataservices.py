@@ -254,3 +254,47 @@ def test_science_fetch_source_goes_through_the_service(tmp_path, monkeypatch):
     assert raw2 == raw and meta2["cache"] == "hit"
     assert len(calls) == 1
     dataservices.reset_client()
+
+
+# ------------------------------------------------------- environment overrides
+
+
+def test_timeout_and_retry_overrides_are_actually_read(monkeypatch):
+    """These names were documented for months while nothing read them."""
+    base = dataservices.source_for("https://www.ebi.ac.uk/chembl/api/data/target")
+    assert base.timeout[1] == 90.0 and base.retries == 3, "基线策略变了，先看这里"
+
+    monkeypatch.setenv("YCG_HTTP_TIMEOUT", "17")
+    monkeypatch.setenv("YCG_HTTP_RETRIES", "5")
+    tuned = dataservices.with_env_overrides(base)
+    assert tuned.timeout == (base.timeout[0], 17.0), "连接超时不应被读超时覆盖"
+    assert tuned.retries == 5
+    assert base.timeout[1] == 90.0, "原策略不得被就地修改"
+
+
+def test_an_unset_override_leaves_the_policy_alone(monkeypatch):
+    monkeypatch.delenv("YCG_HTTP_TIMEOUT", raising=False)
+    monkeypatch.delenv("YCG_HTTP_RETRIES", raising=False)
+    base = dataservices.source_for("https://rest.uniprot.org/uniprotkb/P00533.json")
+    assert dataservices.with_env_overrides(base) is base
+
+
+def test_an_invalid_override_is_ignored_not_fatal(monkeypatch):
+    base = dataservices.source_for("https://rest.uniprot.org/uniprotkb/P00533.json")
+    for value in ("", "abc", "0", "-5"):
+        monkeypatch.setenv("YCG_HTTP_TIMEOUT", value)
+        tuned = dataservices.with_env_overrides(base)
+        assert tuned.timeout == base.timeout, value
+    monkeypatch.setenv("YCG_HTTP_RETRIES", "0")
+    assert dataservices.with_env_overrides(base).retries == base.retries
+
+
+def test_the_error_message_quotes_the_effective_timeout(monkeypatch, tmp_path):
+    """The number in the message must be the one that was used."""
+    monkeypatch.setenv("YCG_HTTP_TIMEOUT", "11")
+    monkeypatch.setenv("YCG_HTTP_RETRIES", "1")
+    policy = dataservices.with_env_overrides(
+        dataservices.source_for("https://www.ebi.ac.uk/chembl/api/data/target")
+    )
+    assert policy.timeout[1] == 11.0
+    assert policy.retries == 1

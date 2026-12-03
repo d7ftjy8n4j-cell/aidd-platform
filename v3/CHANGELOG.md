@@ -1,5 +1,45 @@
 # V3.0 P0 首轮
 
+## 标识解析落地，顺带修掉两个「文档说有、代码没有」 · 第四十五轮（2026-12-03）
+
+`N-01`/`N-02` 要的是「不再只用 DOID」「自动解析写入身份块」。写之前先探了四个端点，
+它们今天的状态是：UniProt 2.5 s、Ensembl 3.9 s、OLS4 1.2–8.2 s 正常；**ChEMBL 整站
+HTTP 500**（连单条 `target/CHEMBL203.json` 也 500）。这决定了模块的形状。
+
+`v3/resolve.py` 三条硬规则：
+
+1. **多候选不选定**。ChEMBL 对一个登录号返回 3 个 SINGLE PROTEIN，或 OLS 对同一标签返回
+   2 条同名条目时，字段留空并把候选全列进 `problems`。取第一行是「激酶家族成员悄悄变成
+   目标靶点」的标准路径。
+2. **查不到 ≠ 查不了**。`missing` 与 `source_unavailable` 是两个 code，后者带 URL、异常类型
+   与尝试次数。今天 ChEMBL 的 500 就是这个用例的活证据：UniProt/Ensembl 照常解析，
+   ChEMBL 字段空着并写明原因——空字段不会被读成"数据库里没有"。
+3. **每个答案都能重算**。请求全部走 `dataservices`（内容寻址缓存 + 离线开关 + 摘要），
+   `provenance` 逐条记 URL、params、sha256、取回时间。
+
+**EFO 的坑**：OLS 的 EFO 本体对 T2D 返回的是 `MONDO:0005148`——因为 EFO 已并入 MONDO。
+所以"在 efo 本体里查到了"并不等于"得到了 EFO 标识"。规则是 `obo_id` 前缀必须属于所查本体，
+跨本体的结果记入 `notes`，**不写进 EFO 字段**。T2D 实测：`DOID:9352` + `MONDO:0005148`，
+EFO 空并有说明。
+
+实测：EGFR → `P00533` / `ENSG00000146648` / 符号 `EGFR` / tax 9606；ChEMBL 若可用则是
+`CHEMBL203`，不可用则 `source_unavailable`。5 项联网用例 + 17 项注入式单测（含 HTTP 端点）。
+联网用例单独成文件 `test_resolve_live.py` 并加入 `NETWORK_MODULES`，确定性跑法排除它。
+
+### 顺带修掉的两个真缺陷
+
+**① `YCG_HTTP_TIMEOUT` / `YCG_HTTP_RETRIES` 从来没被读过。** STATE、ACCEPTANCE、CHANGELOG
+都写着"可覆盖超时与重试"，但全仓库只有三处提到它们：错误提示、`/api/system` 的回显、
+以及一条断言错误信息含该字符串的测试。也就是说，用户照提示设了变量，行为一点没变——
+而这正是 P0-21 声称"正确处理网络故障"的地方。现在 `with_env_overrides` 真正读取它们，
+非法值忽略而非崩溃，且错误信息里的 `超时 read=2s`、`第 1 次` 就是生效值（已实测）。
+有 4 项测试，其中一项专门断言"原策略对象不被就地修改"。
+
+**② 取数层在 `v3.science` 之前不可用。** 传输层 `from lab import research` 依赖 science
+导入时把固定版本 Pharm-Lab 塞进 `sys.path` 的副作用；先直接调 `dataservices` 会得到一个
+深处抛出的 `ModuleNotFoundError`。现在 `vendored_transport` 自己把 `v3.bootstrap.PHARM`
+放进 `sys.path`，目录缺失时给出「请先运行 python -m v3.bootstrap」。
+
 ## 验证可确定性：把唯一的联网用例标出来 · 第四十四轮（2026-12-03）
 
 同一份代码，全量套件连跑两次都在 `test_identity_route` 上失败：一次是 ChEMBL 90 s 超时×3，

@@ -26,6 +26,8 @@ import pytest
 NETWORK_MODULES = {
     # Runs the identity route, which fetches ChEMBL/UniProt/Open Targets live.
     "test_identity_route.py",
+    # Resolves EGFR and type 2 diabetes against live UniProt / Ensembl / OLS.
+    "test_resolve_live.py",
 }
 
 

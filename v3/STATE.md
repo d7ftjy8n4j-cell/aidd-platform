@@ -155,7 +155,14 @@ python v3/tests/stress_probe.py http://127.0.0.1:8000
   来源/版本记录；`science.fetch_source` 委托它，八条路线因此共享同一套行为。
   离线时只读缓存，缺缓存即报错并指出 URL。
 - **缓存可关闭**：`YCG_HTTP_CACHE=0`；离线开关 `YCG_OFFLINE=1`；
-  超时与重试仍由 `YCG_HTTP_TIMEOUT` / `YCG_HTTP_RETRIES` 覆盖。
+  `YCG_HTTP_TIMEOUT` / `YCG_HTTP_RETRIES` 覆盖读超时与重试次数——
+  **这两个变量在第四十五轮之前只是被文档提及、代码从未读取**，现在由
+  `dataservices.with_env_overrides` 真正生效，且失败信息里的 `超时 read=…` 与
+  `第 N 次` 就是生效值（4 项测试 + 一次真实报错实测）。
+- **标识解析**：`v3/resolve.py` 把基因符号/登录号解析成跨库标识（UniProt、Ensembl、
+  ChEMBL），把疾病名解析成 DOID/EFO/MONDO。三条硬规则：多候选**不选定**、查不到与
+  **查不了**分开记录（`missing` vs `source_unavailable`，后者点名 URL）、每次请求都留
+  URL+摘要。`GET /api/resolve/target`、`GET /api/resolve/disease` 只读。
 
 - **标识与警报**：`v3/entities.py` 统一化合物/靶点/结构/疾病标识，格式错误在边界抛出，
   冲突、多候选与立体化学差异记入 `problems` 并随归档保存；`v3/alerts.py` 用 RDKit 内置

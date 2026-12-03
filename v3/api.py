@@ -1,6 +1,7 @@
 """Loopback-only, single-user project and research API."""
 
 import json
+import re
 from pathlib import PurePosixPath
 from typing import Annotated, Literal
 from zipfile import ZipFile
@@ -10,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from v3 import paper_outputs, store
+from v3 import entities, paper_outputs, resolve, store
 from v3.feedback import router as feedback_router
 from v3.planner import Plan, propose, route_issue
 from v3.science import ROOT, ROUTES
@@ -691,6 +692,36 @@ def _quoted(name):
     from urllib.parse import quote
 
     return quote(name, safe="")
+
+
+@app.get("/api/resolve/target")
+def resolve_target(symbol: str | None = None, uniprot: str | None = None):
+    """Look a target up across UniProt, Ensembl and ChEMBL.
+
+    Read-only and side-effect free: it resolves identifiers, it does not start a
+    study. Whatever could not be resolved is returned as a problem naming the
+    endpoint, so a caller never sees a blank field and assumes absence.
+    """
+    if not symbol and not uniprot:
+        raise HTTPException(422, "需要 symbol 或 uniprot 之一")
+    # Reuse the entity layer's pattern: a second copy of an accession grammar is a
+    # second place for it to drift.
+    if uniprot and not entities.UNIPROT.match(uniprot):
+        raise HTTPException(422, "UniProt 登录号格式不合法")
+    if symbol and not re.fullmatch(r"[A-Za-z0-9\-\.]{1,32}", symbol):
+        raise HTTPException(422, "基因符号格式不合法")
+    return resolve.target(symbol, uniprot=uniprot)
+
+
+@app.get("/api/resolve/disease")
+def resolve_disease(name: str):
+    """Resolve a disease name to DOID / EFO / MONDO, exact labels only."""
+    cleaned = name.strip()
+    if len(cleaned) < 3:
+        raise HTTPException(422, "疾病名称至少 3 个字符")
+    if len(cleaned) > 200:
+        raise HTTPException(422, "疾病名称过长")
+    return resolve.disease(cleaned)
 
 
 if (ROOT / "frontend/dist/index.html").is_file():

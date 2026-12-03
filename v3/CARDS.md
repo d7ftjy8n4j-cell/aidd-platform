@@ -116,8 +116,8 @@
 
 | 卡号 | 目标 | 验收标准 | 测试命令 | 状态 |
 |---|---|---|---|---|
-| **N-01** | EFO / MONDO 实际接入（不再只用 DOID） | 疾病标识三库可查、冲突可见；映射失败不猜 | `pytest v3/tests/test_disease_ids.py` | 未开始 |
-| **N-02** | Ensembl / ChEMBL Target ID 自动解析写入身份块 | 解析失败留 `problems`，不静默补值 | 同上 | 未开始 |
+| **N-01** | EFO / MONDO 实际接入（不再只用 DOID） | 疾病标识三库可查、冲突可见；映射失败不猜 | `pytest v3/tests/test_resolve.py` | 已完成（OLS4 + `exact=true` 同名精确标签；`obo_id` 前缀必须属于所查本体，EFO→MONDO 记为跨本体引用而不写入 EFO 字段；同名多条→`ambiguous` 不选定；实跑 T2D = DOID:9352 + MONDO:0005148） |
+| **N-02** | Ensembl / ChEMBL Target ID 自动解析写入身份块 | 解析失败留 `problems`，不静默补值 | `pytest v3/tests/test_resolve.py v3/tests/test_resolve_live.py` | 已完成（`resolve.target`：UniProt→符号/物种、Ensembl→ENSG、ChEMBL→CHEMBL*（仅 SINGLE PROTEIN）；多候选不选定；失败记 `source_unavailable` 并点名 URL；17 项单测 + 5 项联网实测；`GET /api/resolve/{target,disease}`） |
 
 ## S 组 · §14 结构与模拟补强
 

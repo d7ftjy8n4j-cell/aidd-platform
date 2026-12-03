@@ -48,8 +48,8 @@
 | 离线数据包（第三方可离线重跑） | **已具备** | `v3/offline_pack.py`：`export` / `verify` / `install`；离线读取忽略 TTL 并报告 `freshness` 与 `cache_age_s`。**实测覆盖 6 条路线**：`target` / `literature` / `redock` / `herb_disease` / `network` 在装上 16 条目、4.0 MB 的 pack 后以 `YCG_OFFLINE=1` 全部 `complete / 复算通过`（`egfr_rf` 另测）。清空缓存后同一命令如实失败并点名 URL |
 | 缓存 / 限流 / 版本记录 / 来源记录 | **本轮完成** | `v3/dataservices.py`：内容寻址缓存、按主机限流、ETag/Last-Modified 记为 `version`、每份文档带 url/method/params/sha256/attempts/cache；17 项测试 |
 | 统一实体标识（化合物 / 靶点 / 结构 / 疾病） | **已具备（本轮）** | `v3/entities.py`：四类记录 + 格式校验 + 冲突/歧义/立体化学问题；`target`/`herb_disease` 路线把身份写入 `reference.json` 与 `summary.json`，报告在有问题时给出「标识核对提示」；31 项测试 + 1 项路线级断言 |
-| 疾病标识 DOID / EFO / MONDO | **已具备校验（覆盖仍限 DOID 使用）** | `entities.disease` 校验三种格式；实际路线仍只用 DOID:9352，EFO/MONDO 数据接入未做 |
-| Ensembl ID、ChEMBL Target ID 统一解析 | **已具备格式校验** | `entities.py` 校验 `CHEMBL\d+`、`ENS(G|T|P|MUSG|MUST|MUSP)\d{6,}`、UniProt、Entrez；**未做**的是从外部服务自动解析并写入这些 ID（当前由路线实际取到的值填入） |
+| 疾病标识 DOID / EFO / MONDO | **已具备（三库实解析，2026-12-03）** | `v3/resolve.disease`：名称经 OLS4 在 doid/efo/mondo 三个本体**按同名精确标签**检索（`exact=true`，仅去空白+大小写折叠）；返回的 `obo_id` 必须属于所查本体前缀，EFO 导入 MONDO 时得到的是跨本体引用，记入 `notes` 而**不写进 EFO 字段**；同名多条→`ambiguous` 且不选定；每个本体各自报告 `source_unavailable`。实跑 T2D：`DOID:9352` + `MONDO:0005148`。`GET /api/resolve/disease` |
+| Ensembl ID、ChEMBL Target ID 统一解析 | **已具备（实解析，2026-12-03）** | `v3/resolve.target`：UniProt（登录号或 `gene_exact` 检索）→ 符号/物种/审查状态；Ensembl `lookup/symbol` → ENSG（非蛋白编码基因记 `ambiguous` 不采用）；ChEMBL `target_components__accession` → `CHEMBL*`（仅 SINGLE PROTEIN，多个候选→`ambiguous` 不选定）。实跑 EGFR：无 ChEMBL 时如实记 `source_unavailable` 并点名 URL，UniProt/Ensembl 照常解析。`GET /api/resolve/target`。17 项注入式单测 + 5 项联网实测 |
 | 映射失败 / 多候选 / 立体化学差异可见 | **已具备（本轮）** | `problems` 以 `invalid/conflict/stereo/ambiguous/missing` 编码记录；`same_entity` 在只有名称时返回 `None` 而不是 `True` |
 
 ### §11 AI 科研智能体
