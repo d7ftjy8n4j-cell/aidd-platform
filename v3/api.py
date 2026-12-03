@@ -11,7 +11,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from v3 import entities, paper_outputs, resolve, store
+from v3 import entities, omics_geo, paper_outputs, resolve, store
+from v3.dataservices import DataServiceError
 from v3.feedback import router as feedback_router
 from v3.planner import Plan, propose, route_issue
 from v3.science import ROOT, ROUTES
@@ -722,6 +723,100 @@ def resolve_disease(name: str):
     if len(cleaned) > 200:
         raise HTTPException(422, "疾病名称过长")
     return resolve.disease(cleaned)
+
+
+class GeoImport(BaseModel):
+    """Import one GEO series into a project as the two omics uploads.
+
+    ``group_rule`` is required and explicit: the platform will not turn sample
+    titles into groups on its own, because that decision sets every downstream
+    p-value.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    gse: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^GSE\d{2,7}$")]
+    group_rule: dict[str, str]
+    drop_unmatched: bool = False
+
+
+@app.get("/api/geo/search")
+def geo_search(q: str, retmax: int = 5):
+    """Search GEO series. Read-only; nothing is stored."""
+    cleaned = q.strip()
+    if len(cleaned) < 3:
+        raise HTTPException(422, "检索词至少 3 个字符")
+    if not 1 <= retmax <= 20:
+        raise HTTPException(422, "retmax 必须在 1 与 20 之间")
+    try:
+        return omics_geo.search(cleaned, retmax=retmax)
+    except omics_geo.GeoError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except DataServiceError as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+
+@app.get("/api/geo/series/{gse}")
+def geo_series(gse: str, max_rows: int = 200):
+    """Metadata and grouping candidates for one series, with a bounded preview."""
+    if not 1 <= max_rows <= 2000:
+        raise HTTPException(422, "max_rows 必须在 1 与 2000 之间")
+    try:
+        series = omics_geo.fetch(gse, max_rows=max_rows)
+    except omics_geo.GeoError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except DataServiceError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    return {
+        "gse": series["gse"],
+        "title": series["title"],
+        "platform": series["platform"],
+        "pubmed": series["pubmed"],
+        "n_samples": series["n_samples"],
+        "n_probes": series["n_probes"],
+        "truncated": series["truncated"],
+        "source": series["source"],
+        "candidates": omics_geo.group_candidates(series),
+        "samples": [
+            {
+                "gsm": sample["gsm"],
+                "title": sample["title"],
+                "characteristics": sample["characteristics"],
+            }
+            for sample in series["samples"][:50]
+        ],
+    }
+
+
+@app.post("/api/projects/{key}/geo", status_code=201)
+def geo_import(key: str, form: GeoImport):
+    """Fetch a series and store it as the omics route's two uploads."""
+    project(key)
+    from v3 import omics as om
+
+    try:
+        series = omics_geo.fetch(form.gse)
+        matrix_csv, groups_csv, report = omics_geo.to_uploads(
+            series, form.group_rule, drop_unmatched=form.drop_unmatched
+        )
+        frame = om.parse_matrix(matrix_csv)
+        om.parse_groups(groups_csv, list(frame.columns))
+    except omics_geo.GeoError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except om.OmicsError as exc:
+        raise HTTPException(422, f"GEO 数据无法被组学路线解析：{exc}") from exc
+    except DataServiceError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    store.add_upload(
+        key, "expression", matrix_csv,
+        {"source": f"geo:{form.gse}", "created": store.now(),
+         "n_features": int(frame.shape[0]), "n_samples": int(frame.shape[1])},
+    )
+    store.add_upload(
+        key, "samples", groups_csv,
+        {"source": f"geo:{form.gse}", "created": store.now(), **report["group_sizes"]},
+    )
+    return {"gse": form.gse, "report": report,
+            "n_features": int(frame.shape[0]), "n_samples": int(frame.shape[1])}
 
 
 if (ROOT / "frontend/dist/index.html").is_file():

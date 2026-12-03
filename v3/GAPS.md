@@ -83,6 +83,7 @@
 |---|---|---|
 | 表达矩阵 QC / PCA / 差异表达 / 火山 / 热图 / GO / KEGG | **已具备** | `omics` 路线实跑 |
 | GSEA | **已具备（含图，2026-12-03）** | `omics.gsea()`：按差异表的 t 统计量做预排序 GSEA，基因集标签置换 1000 次（seed=7，min_size 5 / max_size 500）；`test_omics_extensions.py` 覆盖。**图已补**：`figures.gsea` 读 `tables/gsea.csv` 出 `omics-gsea` 四格式（按 |NES| 取前 15、q≤0.05 高亮），`omics_route` 在有 GSEA 表时才渲染 |
+| GEO / Expression Atlas 取数 | **已具备 GEO，Atlas 明确未接（2026-12-03）** | `v3/omics_geo.py`：E-Search/E-Summary 检索 → 下载 `*_series_matrix.txt.gz` → 解析元数据/样本/探针 → 由**研究者显式给出的标题前缀→组名规则**生成 `gene,GSM…` 矩阵与 `sample,group` 表，直接喂给 `omics` 路线；未匹配样本、重叠规则、单组结果都报错而不是静默丢样本；截断显式标记。走 `dataservices`（缓存/离线/摘要）。实跑 GSE10072：检索命中、下载解析、分组 tumor/normal 通过 `omics.parse_matrix/parse_groups`。**Expression Atlas 未接**：`/gxa/json/expression` 当日 404，`/gxa/json/experiments` 虽 200 但忽略基因筛选（2.6 MB 全量），无法做定向取数 |
 | 批次效应与协变量处理 | **已具备（位移校正，2026-12-03）** | `omics.batch_center`：位移 = 单元均值 − 该分组跨批次总均值，分组总均值逐位不变（`group_mean_max_shift` 实测 0.0）；分组只出现在一个批次时判为不可分离、原样不动并点名；完全混杂时校正结果与原始数据逐位相同。**不是 ComBat**（无方差/尺度校正、无协变量）。`test_omics_batch.py` 8 项 |
 | 效应量 | **已具备** | `omics._hedges_g`（差异表逐基因）与 `wetlab.hedges_g` / `bootstrap_effect`（Hedges' g + bootstrap 95% CI） |
 

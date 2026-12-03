@@ -111,7 +111,7 @@
 | 卡号 | 目标 | 验收标准 | 测试命令 | 状态 |
 |---|---|---|---|---|
 | **C-01** | 批次效应校正（报告 + 校正两态，校正方法写明） | 校正前后 PCA/差异表都归档；未校正时明确标注 | `pytest v3/tests/test_omics_batch.py` | 已完成（8 项 + 路线断言；位移 = 单元均值 − 分组跨批次均值，`group_mean_max_shift` 实测 0.0；单批次分组不可分离且原样不动；完全混杂时结果与原始数据逐位相同；归档含 `tables/pca_uncorrected.csv` 与 `tables/batch_cells.csv` 两态证据） |
-| **C-02** | GEO / Expression Atlas 取数（走既有取数层：缓存/限流/重试/来源） | 每次取数留 URL+sha256；离线缺缓存即报错点名 URL | `pytest v3/tests/test_geo.py` | 未开始 |
+| **C-02** | GEO / Expression Atlas 取数（走既有取数层：缓存/限流/重试/来源） | 每次取数留 URL+sha256；离线缺缓存即报错点名 URL | `pytest v3/tests/test_omics_geo.py v3/tests/test_omics_geo_live.py` | 已完成（GEO 检索/下载/解析/分组规则全链；18 项单测 + 3 项联网；`GET /api/geo/search`、`GET /api/geo/series/{gse}`、`POST /api/projects/{key}/geo`。Expression Atlas 未接，原因见 GAPS） |
 
 ## N 组 · §10 标识
 

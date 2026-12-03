@@ -28,6 +28,8 @@ NETWORK_MODULES = {
     "test_identity_route.py",
     # Resolves EGFR and type 2 diabetes against live UniProt / Ensembl / OLS.
     "test_resolve_live.py",
+    # Searches NCBI GEO and downloads one series matrix preview.
+    "test_omics_geo_live.py",
 }
 
 

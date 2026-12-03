@@ -1,5 +1,33 @@
 # V3.0 P0 首轮
 
+## GEO 取数：机械部分自动化，唯一需要判断的那步留给人 · 第四十七轮（2026-12-03）
+
+`C-02` 之前的状态是：`omics` 路线能分析表达矩阵，但研究者得自己找到矩阵、解压、改表头、
+手打分组表——转录错误正好从这里进来。这轮把**机械部分**做掉：检索、下载、解析、reshape，
+只把**一个决定**留给研究者。
+
+**分组绝不推断。** GEO 的样本标题是自由文本（`Lung Tumor_GT00006`、`Normal Lung_GT00006`）。
+把标题自动变成 tumor/normal 会是整条流水线上最具后果的静默决定——下游每一个 p 值都建立在
+它上面。所以 `group_candidates` 只报候选（标签 + 样本数），`to_uploads` 在拿到显式映射前
+**拒绝运行**，报错里带上候选清单；未匹配样本、规则重叠、只剩一组，各自报错并点名，
+不静默丢样本。丢弃必须显式选择，并计入 `n_samples_dropped`。
+
+链路：`esearch` + `esummary` → `*_series_matrix.txt.gz` → 解析 `!Sample_*` 元数据与探针表 →
+`gene,GSM…` 矩阵 + `sample,group` 表 → 直接通过 `omics.parse_matrix` / `parse_groups`。
+下载走 `dataservices`（内容寻址缓存、离线开关、URL+sha256 记录）。`null` 作为缺失值转成空单元格，
+列数不符的行计入 `skipped_rows` 而不是被忽略。
+
+接口：`GET /api/geo/search`、`GET /api/geo/series/{gse}`（带分组候选与前 50 个样本，`max_rows`
+有界预览并显式标记 `truncated`）、`POST /api/projects/{key}/geo`（写两份 upload）。
+
+**Expression Atlas 没有接，原因写在 GAPS 里**：基因查询端点 `/gxa/json/expression` 当日返回 404，
+而能返回 200 的 `/gxa/json/experiments` 忽略基因筛选、吐出 2.6 MB 全量实验元数据，做不了定向取数。
+不接就不接，不留一个"看起来支持"的开关。
+
+实测：GSE10072 检索命中 → 下载预览（`max_rows=200`）解析出 4 个样本、候选 `Lung Tumor`/`Normal Lung`
+→ 分组规则产出 tumor/normal 矩阵，`omics` 的两个解析器都接受。18 项单测 + 3 项联网用例
+（独立成 `test_omics_geo_live.py` 并加入 `NETWORK_MODULES`）。
+
 ## 检索评估：融合和词法打平，而这就是结论 · 第四十六轮（2026-12-03）
 
 第三十九轮做了 LSA + BM25 的 RRF 融合，并在四个地方写「不是神经嵌入」。但"融合有没有用"
