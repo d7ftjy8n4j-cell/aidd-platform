@@ -104,6 +104,7 @@
 |---|---|---|---|---|
 | **R-01** | 本地 embedding（离线模型或缺依赖时明确拒绝，不装假向量） | 有模型→向量入库；无模型→明确报错 + 安装指引，BM25 仍可用 | `pytest v3/tests/test_semantic.py` | 已完成（改用 **LSA** 而非神经嵌入：本机无 `sentence-transformers` 且 HF 不可达；`mode="neural"` 明确拒绝） |
 | **R-02** | 向量索引 + 混合检索（词法 + 语义 + 重排），保留原文回溯 | 每条命中带 chunk_id 与原文；混合排序可复现（固定种子） | 同上 | 已完成（RRF 融合；逐条给出 lexical_rank / semantic_rank；`literature` 路线已接入） |
+| **R-03** | 检索效果评估：融合是否真的比词法好，用数字回答 | 可复跑脚本 + 漏检计入分母 + 写明口径限制 | `pytest v3/tests/test_eval_retrieval.py` | 已完成（`v3/eval_retrieval.py` → `v3/docs/RAG-EVAL.md`；实测两模式全指标相同、top-1 10/10、1 条强同义两族均漏检、LSA 7 维/0.877；**并列被解释为语料规模的限制**，不当作 LSA 有效或无效的证据） |
 
 ## C 组 · §13 组学补强
 

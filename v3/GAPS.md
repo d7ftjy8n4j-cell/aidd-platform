@@ -73,6 +73,7 @@
 | 文献分段 | **已具备** | `rag_index.split_text`：按段落切分，超长段在句末切，硬切会标记 `hard_cut`；**短段落保留**（一句话可能就是答案） |
 | 词法检索与排序 | **已具备（本轮）** | `rag_index.BM25`：拉丁词 + 中文二元组；`literature` 路线对上传文献出 `tables/passages.csv`（rank/score/chunk_id/source/text）与 `summary.local_literature_index`。实测 1 篇 4 段命中 3 条 |
 | 语义检索与重排序 | **已具备（LSA，非神经嵌入，2026-12-03）** | `v3/semantic.py`：TF-IDF → TruncatedSVD（LSA）余弦 + BM25，**RRF 排名融合**；每条命中同时给出 `lexical_rank` 与 `semantic_rank`，审核者看得出某条是靠词形还是靠共现命中；段落少于 4 时**自动退化词法并写明原因**；`mode="neural"` 直接拒绝并给出安装/网络原因（本机无 `sentence-transformers`，huggingface.co 探测超时）。`literature` 路线已切到融合排序，报告仍写「不是神经语义检索」 |
+| 检索效果评估 | **已具备（可复跑，2026-12-03）** | `v3/eval_retrieval.py`：构造语料 8 篇 / 10 条查询，分 verbatim 与 paraphrase 两族，按 recall@1/3/5 与 MRR 比较 lexical 与 hybrid；漏检**计入分母**（互惠名次记 0），不靠丢弃抬高均值。实测：lexical 与 hybrid **全部指标相同**、top-1 10/10 一致、1 条强同义改写两族都检不回；LSA 7 维解释方差 0.877。报告 `v3/docs/RAG-EVAL.md` 由脚本生成，明确写出「构造语料、干净问题上界、不能据此断言 LSA 有用或无用」 |
 | 撤稿 / 更正状态提示 | **已具备** | `rag.py` 把带 retraction / correction / expression-of-concern 标注的记录归为 `claim_type="retracted"`，`literature.py` 在摘要与报告中单列 `retracted_or_corrected` 计数 |
 | 文献去重 | **已具备（本轮）** | `rag_index.dedupe`：按 DOI → PMID → 归一化标题归并，保留 `merged_from` 来源链并返回合并数；`rag.py` 仍按 PMID 收敛同一响应内的重复引用 |
 
