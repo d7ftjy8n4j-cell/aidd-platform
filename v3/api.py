@@ -1,15 +1,16 @@
 """Loopback-only, single-user project and research API."""
 
 import json
+from pathlib import PurePosixPath
 from typing import Annotated, Literal
 from zipfile import ZipFile
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from v3 import store
+from v3 import paper_outputs, store
 from v3.feedback import router as feedback_router
 from v3.planner import Plan, propose, route_issue
 from v3.science import ROOT, ROUTES
@@ -62,6 +63,14 @@ class Options(BaseModel):
     size: list[float] | None = Field(default=None, min_length=3, max_length=3)
     max_ligands: int | None = Field(default=None, strict=True, ge=1, le=64)
     chain: str | None = Field(default=None, min_length=1, max_length=1)
+    # 分子生成（generate 路线）：边界与 v3.generate_route.LIMITS 一致，
+    # 两处都校验，是为了让错误在 API 边界就说清楚，而不是等 worker 里才失败。
+    epochs: int | None = Field(default=None, strict=True, ge=1, le=60)
+    n_generate: int | None = Field(default=None, strict=True, ge=1, le=1000)
+    temperature: float | None = Field(default=None, strict=True, ge=0.3, le=1.6)
+    threads: int | None = Field(default=None, strict=True, ge=1, le=16)
+    # 化学空间投影（screen 路线）：umap 需要 umap-learn，缺失时路线退回 PCA 并记录原因。
+    projection: Literal["pca", "umap"] | None = None
 
 
 MAX_LIBRARY_BYTES = 5 * 1024 * 1024
@@ -147,6 +156,46 @@ def sleep_reference():
 @app.get("/api/routes")
 def routes():
     return ROUTES
+
+
+@app.get("/api/agents")
+def agents():
+    """The eight professional roles and the tools each is allowed to call.
+
+    Read-only and key-free on purpose: this endpoint describes the permission
+    model, so a reviewer can check that, say, the reviewer role cannot propose a
+    plan. Running a role needs a provider and is not exposed here.
+    """
+    from v3 import agents as rolebook
+
+    try:
+        rolebook.ensure_ready()
+        ready = True
+        problem = None
+    except rolebook.RoleError as exc:
+        ready = False
+        problem = str(exc)
+    return {
+        "roles": rolebook.roles(),
+        "ready": ready,
+        "problem": problem,
+        "note": (
+            "角色的自然语言输出未经核对；只有工具调用返回的平台数据可作为证据。"
+        ),
+    }
+
+
+@app.get("/api/agents/plan")
+def agent_plan(question: str, route: str | None = None):
+    """Recommend a role sequence, including why each skipped role was skipped."""
+    from v3 import orchestrator
+
+    try:
+        result = orchestrator.plan_roles(question, route)
+        orchestrator.check(result)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return result
 
 
 @app.get("/api/model")
@@ -420,10 +469,23 @@ def upload_paper(key: str, form: PaperUpload):
         raise HTTPException(422, "文件编码无效") from exc
     if len(raw) > MAX_LIBRARY_BYTES:
         raise HTTPException(422, "文件超出容量上限（5 MiB）")
-    try:
-        text = raw.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise HTTPException(422, "文件必须是 UTF-8 文本；PDF 需先转成文本再上传") from exc
+    from v3 import pdf as pdftool
+
+    if pdftool.looks_like_pdf(raw):
+        # A PDF's bytes are not text; decode them as UTF-8 and the index fills
+        # with mojibake that later citations point at.
+        try:
+            extracted = pdftool.extract(raw)
+        except pdftool.PdfUnavailable as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except pdftool.PdfError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        text = extracted["text"]
+    else:
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise HTTPException(422, "文件必须是 UTF-8 文本或 PDF") from exc
     if len(text.strip()) < 40:
         raise HTTPException(422, "正文过短（少于 40 字符），没有索引价值")
     sha = store.add_upload(
@@ -576,6 +638,59 @@ def preview_table(z, name, by_collection=False, limit=10):
             if not by_collection and len(picked) >= limit:
                 break
         return picked
+
+
+@app.get("/api/projects/{key}/tasks/{task}/artifacts")
+def artifacts(key: str, task: str):
+    """What the archive contains, grouped by purpose — read, never recomputed."""
+    try:
+        return paper_outputs.scan(result_path(key, task))
+    except ValueError as exc:  # duplicate or unsafe member names
+        raise HTTPException(422, str(exc)) from None
+
+
+@app.get("/api/projects/{key}/tasks/{task}/artifact")
+def artifact(key: str, task: str, path: str, download: bool = False):
+    """Serve one archive member.
+
+    Only members that exist in this task's archive can be requested, paths are
+    validated, and anything a browser could execute is served as an attachment
+    under a sandboxing CSP — an uploaded SVG must not become script in the
+    studio's origin.
+    """
+    archive = result_path(key, task)
+    try:
+        data, truncated = paper_outputs.read_member(archive, path)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    except KeyError:
+        raise HTTPException(404, "归档中没有该成员")
+
+    suffix = PurePosixPath(path).suffix.lstrip(".").lower()
+    media = paper_outputs.INLINE_TYPES.get(suffix, "application/octet-stream")
+    inline = (
+        not download
+        and suffix in {"png", "svg", "pdf", "md", "csv", "json"}
+    )
+    filename = PurePosixPath(path).name
+    headers = {
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "sandbox; default-src 'none'; img-src data:",
+        "Content-Disposition": (
+            f"inline; filename*=UTF-8''{_quoted(filename)}"
+            if inline
+            else f"attachment; filename*=UTF-8''{_quoted(filename)}"
+        ),
+    }
+    if truncated:
+        headers["X-YCG-Truncated"] = "true"
+    return Response(content=data, media_type=media, headers=headers)
+
+
+def _quoted(name):
+    from urllib.parse import quote
+
+    return quote(name, safe="")
 
 
 if (ROOT / "frontend/dist/index.html").is_file():

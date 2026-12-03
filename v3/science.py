@@ -156,6 +156,129 @@ def attach_training_cards(output, summary, *, card, metrics, meta, model_id, rou
     summary["dataset_card_sha256"] = cardmod.digest(dataset)
     summary["model_card_sha256"] = cardmod.digest(model)
     return dataset, model
+def attach_gnn_cards(output, summary, *, card, metrics, meta, model_id):
+    """Cards for the graph model.
+
+    ``training_cards`` cannot be reused: it reads the forest's 12-descriptor
+    ordering and its sklearn hyperparameters, and a GNN has neither. The two
+    builder functions below are the same ones, fed with what this run measured,
+    so both routes emit the same card schema and a reviewer can diff them.
+    """
+    from v3 import cards as cardmod
+
+    cleaned = metrics["n_train"] + metrics["n_test"]
+    dataset = cardmod.dataset_card(
+        name=DATASET_NAME,
+        source={
+            "url": meta.get("url")
+            or "https://www.ebi.ac.uk/chembl/api/data/activity.json"
+            "?target_chembl_id=CHEMBL203&standard_type=IC50",
+            "method": meta.get("method")
+            or f"chembl_webresource_client {meta.get('chembl_client_version', '未知')} 一次性导出",
+            "retrieved_utc": meta["created_utc"],
+            "sha256": card["source_sha256"],
+        },
+        target=card["target"],
+        endpoint={
+            "activity_type": "IC50",
+            "unit": "nM",
+            "definition": "pIC50 = 9 - log10(IC50[nM])；阳性 pIC50 ≥ 6，阴性 ≤ 5，5–6 之间排除",
+        },
+        labels={
+            "positive": "pIC50 ≥ 6（IC50 ≤ 1 μM）",
+            "negative": "pIC50 ≤ 5（IC50 ≥ 10 μM）",
+            "excluded": "5 < pIC50 < 6 的中间活性，以及清洗阶段剔除的重复或冲突记录",
+        },
+        counts={
+            "rows_in_file": int(meta.get("n_records") or cleaned),
+            "molecules_after_cleaning": cleaned,
+            "train": metrics["n_train"],
+            "test": metrics["n_test"],
+            "test_positive": metrics["n_test_positive"],
+        },
+        cleaning=metrics["cleaning"],
+        split={
+            "method": card["split"]["method"],
+            "shared_scaffolds": metrics["shared_scaffolds"],
+        },
+        licence=DATASET_LICENCE,
+        limitations=DATASET_LIMITATIONS,
+        member="data/activities.csv",
+    )
+    model = cardmod.model_card(
+        model_sha256=model_id,
+        route="gnn",
+        target=card["target"],
+        endpoint=card["endpoint"],
+        threshold=metrics["threshold"],
+        features=[
+            f"atom: {card['featurisation']['atom_dim']} 维（元素 / 度 / 形式电荷 / 杂化 / 氢数 one-hot + 芳香性 + 成环）",
+            f"bond: {card['featurisation']['bond_dim']} 维（键型 one-hot + 共轭 + 成环）",
+            "graph: 逐键双向边；单原子分子加自环",
+        ],
+        feature_source="v3.gnn.ATOM_FEATURE_NAMES / BOND_FEATURE_NAMES",
+        hyperparameters={
+            "architecture": card["architecture"],
+            "framework": card["framework"],
+            "training": {
+                key: card["training"][key]
+                for key in (
+                    "epochs_requested",
+                    "epochs_run",
+                    "best_epoch",
+                    "patience",
+                    "batch_size",
+                    "learning_rate",
+                    "weight_decay",
+                    "pos_weight",
+                )
+            },
+            "seed": card["seed"],
+            "torch_threads": card["torch_threads"],
+        },
+        dataset={
+            "card_sha256": cardmod.digest(dataset),
+            "member": "cards/dataset-card.json",
+            "split": card["split"]["method"],
+            "n_train": metrics["n_train"],
+            "n_test": metrics["n_test"],
+            "n_test_positive": metrics["n_test_positive"],
+        },
+        metrics={
+            key: metrics[key]
+            for key in ("roc_auc", "average_precision", "balanced_accuracy")
+        },
+        calibration={
+            "state": "uncalibrated",
+            "method": "未对 GNN 输出做任何校准；阈值 0.5 只沿用与森林一致的报告口径",
+        },
+        applicability_domain={
+            "rule": "逐描述符训练范围只用于外推提示；留出集到训练集的最近邻 Tanimoto 分布写在模型卡上",
+            "training_ranges": card["training_ranges"],
+            "proximity": card["proximity"],
+        },
+        intended_use=MODEL_INTENDED_USE,
+        out_of_scope=(
+            "临床疗效、毒性或安全性判断。",
+            "未在卡片登记的靶点；EGFR 图模型不得迁移到其他激酶。",
+            "把骨架留出 AUC 当作前瞻性预测性能，或把输出概率当作已校准的活性概率。",
+        ),
+        limitations=(
+            "单次骨架留出，来自同一历史快照；无前瞻验证。",
+            "概率未校准，输出不能直接读作活性概率。",
+            "CPU 单线程训练，超参数未做系统搜索。",
+            "权重以纯数字保存，跨 torch 版本重放可能出现浮点级差异。",
+        ),
+        member="cards/model-card.json",
+    )
+    output["cards/dataset-card.json"] = cardmod.dumps(dataset)
+    output["cards/model-card.json"] = cardmod.dumps(model)
+    output["cards/model-card.md"] = cardmod.to_markdown(model).encode()
+    summary["dataset_card_sha256"] = cardmod.digest(dataset)
+    summary["model_card_sha256"] = cardmod.digest(model)
+    return dataset, model
+
+
 ROUTES = {
     "network": [
         "甘草与 DOID:9352 交集",
@@ -182,6 +305,16 @@ ROUTES = {
         "核实人类 EGFR 与 IC50 单位",
         "按骨架分组划分样本并现场训练随机森林",
         "导出模型、留出预测与完整分组",
+    ],
+    "gnn": [
+        "核实人类 EGFR 与 IC50 单位",
+        "按与随机森林完全相同的骨架划分训练靶点专属图神经网络",
+        "导出纯数字权重、留出预测与可并排比较的指标",
+    ],
+    "generate": [
+        "读取语料并构建字符级 SMILES 词表",
+        "训练字符级 LSTM 并按温度采样结构",
+        "逐条过滤：可解析、Lipinski、结构警报、与语料不重复",
     ],
     "screen": [
         "训练骨架留出模型并绑定靶点与终点",
@@ -268,7 +401,7 @@ def fetch_source(url: str, params=None):
     return document.raw, document.meta
 
 
-def trained_handoff(output, metrics, model_id):
+def trained_handoff(output, metrics, model_id, route="egfr_rf"):
     """Hand off a scaffold-held-out model, including its class imbalance.
 
     This model was trained on a snapshot where actives dominate the held-out
@@ -325,7 +458,7 @@ def trained_handoff(output, metrics, model_id):
         ),
     ]
     return ho.build(
-        "egfr_rf",
+        route,
         output,
         propositions,
         assays,
@@ -471,6 +604,10 @@ def run(
         from v3.docking_batch import analyze
 
         return analyze(state, options, progress, encoded, captures)
+    if route == "generate":
+        from v3.generate_route import analyze
+
+        return analyze(state, options, progress, encoded, captures)
     if route == "network":
         from v3.network import analyze
 
@@ -609,6 +746,59 @@ def run(
             from v3 import figures
 
             captures.update(figures.render_model(output))
+        return output
+    if route == "gnn":
+        from v3 import gnn as gnnmod
+        status = gnnmod.available()
+        if not status["available"]:
+            raise ValueError(status["reason"])
+        progress("按与随机森林同一骨架划分训练靶点专属图神经网络")
+        card, membership, metrics = gnnmod.benchmark(csv)
+        output["model.json"] = encoded(card)
+        model_id = digest(output["model.json"])
+        table("model_membership", membership)
+        summary.update(
+            model_id=model_id,
+            framework=card["framework"],
+            architecture=card["architecture"],
+            featurisation=card["featurisation"]["schema"],
+            proximity=card["proximity"],
+            **metrics,
+        )
+        attach_gnn_cards(
+            output, summary, card=card, metrics=metrics, meta=meta, model_id=model_id
+        )
+        output["summary.json"] = encoded(summary)
+        output["report.md"] = (
+            f"# EGFR 靶点专属图神经网络 · 待作者审核\n\n"
+            f"训练 {metrics['n_train']} 个分子，测试 {metrics['n_test']} 个。"
+            f"划分与 `egfr_rf` 路线**完全相同**（留出集签名 "
+            f"`{card['split']['signature'][:16]}…`，骨架交集 "
+            f"{metrics['shared_scaffolds']}），所以两条路线的指标可以直接并排比较，"
+            "而不是各自切分后的近似对比。\n\n"
+            f"- ROC-AUC {metrics['roc_auc']:.4f}\n"
+            f"- 平均精确率 {metrics['average_precision']:.4f}\n"
+            f"- 固定阈值 0.5 的平衡准确率 {metrics['balanced_accuracy']:.4f}"
+            f"（留出 {metrics['n_test_positive']} 阳性 / "
+            f"{metrics['n_test'] - metrics['n_test_positive']} 阴性）\n\n"
+            f"共训练 {metrics['epochs_run']} 轮（最佳第 {metrics['best_epoch']} 轮，"
+            f"早停耐心 {card['training']['patience']}），CPU 单线程，"
+            f"可训练参数 {metrics['parameters']} 个。墙钟耗时不计入归档（不可复现）。\n\n"
+            f"模型 SHA-256 为 `{model_id}`。权重以纯数字写进 `model.json`，"
+            "不依赖 pickle，脱离训练环境也能重算；逐分子划分与预测见 "
+            "`tables/model_membership.csv`。\n\n"
+            "## 口径\n\n"
+            "单次骨架留出只验证同一历史快照内的结构外推，不是前瞻性性能，"
+            "也与外部测定无关。输出概率未校准，0.5 只是与森林一致的报告口径，"
+            "不是可用的筛选阈值。留出集到训练集的最近邻 Tanimoto 中位数为 "
+            f"{card['proximity']['test_median']:.3f}（5 分位 "
+            f"{card['proximity']['test_p05']:.3f}），这是邻近度读数，不是适用域证明。\n"
+        ).encode()
+        from v3 import handoff as ho
+
+        doc = trained_handoff(output, metrics, model_id, route="gnn")
+        ho.attach_levels(output, doc)
+        output["handoff.json"] = encoded(doc)
         return output
     if route == "screen":
         from v3.screen import analyze as screen_analyze

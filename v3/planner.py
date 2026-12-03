@@ -52,6 +52,7 @@ class Plan(BaseModel):
     route: Literal[
         "herb_disease", "target", "egfr_rf", "screen", "egfr_external",
         "network", "redock", "literature", "omics", "md", "docking_batch",
+        "gnn", "generate",
         "unsupported",
     ]
     rationale: str = Field(min_length=1, max_length=600)

@@ -224,6 +224,8 @@ def chemical_space(outputs):
     summary = json.loads(outputs["summary.json"]) if "summary.json" in outputs else {}
     space = (summary.get("cheminformatics") or {}).get("chemical_space") or {}
     ratio = space.get("explained_variance_ratio") or [None, None]
+    labels = space.get("axis_labels") or []
+    method_label = (space.get("method_id") or "pca").upper()
     fig, ax = _figure()
     picked = df[df["highlight"].astype(str).str.lower().isin(("true", "1"))]
     rest = df.drop(picked.index)
@@ -233,11 +235,15 @@ def chemical_space(outputs):
         ax.scatter(picked["pc1"], picked["pc2"], s=22, color=PALETTE["accent"],
                    edgecolor=PALETTE["primary"], linewidth=0.4,
                    label=f"shortlist (n={len(picked)})")
-    first = "PC1" if ratio[0] is None else f"PC1 ({ratio[0]:.1%})"
-    second = "PC2" if ratio[1] is None else f"PC2 ({ratio[1]:.1%})"
-    ax.set_xlabel(f"{first} of Morgan-bit PCA")
-    ax.set_ylabel(f"{second} of Morgan-bit PCA")
-    ax.set_title(f"Chemical space (PCA, n={len(df)})")
+    if len(labels) == 2:
+        ax.set_xlabel(labels[0])
+        ax.set_ylabel(labels[1])
+    else:
+        first = "PC1" if ratio[0] is None else f"PC1 ({ratio[0]:.1%})"
+        second = "PC2" if ratio[1] is None else f"PC2 ({ratio[1]:.1%})"
+        ax.set_xlabel(f"{first} of Morgan-bit PCA")
+        ax.set_ylabel(f"{second} of Morgan-bit PCA")
+    ax.set_title(f"Chemical space ({method_label}, n={len(df)})")
     ax.legend(loc="best")
     return _emit(fig, "screen-chemical-space")
 
@@ -293,6 +299,47 @@ RENDERERS = {
     "screen": (screen_scores, druglikeness, chemical_space, shap_importance),
     "herb_disease": (venn_targets,),
 }
+
+
+def gsea(outputs):
+    """Ranked normalised enrichment scores, coloured by adjusted significance.
+
+    Only gene sets that could actually be tested appear. A set skipped for being
+    too small is reported in the summary as skipped — drawing it as a zero bar
+    would invent a result for a test that never ran.
+
+    The axis is NES, not effect size, and colour is a BH-adjusted q-value, so the
+    picture answers "which sets ranked high, and did they survive correction",
+    not "how big is the biology".
+    """
+    df = _read(outputs, "tables/gsea.csv")
+    if df is None or df.empty:
+        return {}
+    df = df.copy()
+    for column in ("nes", "q_value"):
+        if column in df.columns:
+            df[column] = pd.to_numeric(df[column], errors="coerce")
+    if "nes" not in df.columns:
+        return {}
+    df = df.dropna(subset=["nes"])
+    if df.empty:
+        return {}
+    top = df.loc[df["nes"].abs().sort_values(ascending=False).index].head(15)
+    top = top.sort_values("nes")
+    fig, ax = _figure()
+    colours = [
+        PALETTE["accent"] if (q == q and q is not None and q <= 0.05) else PALETTE["muted"]
+        for q in top.get("q_value", pd.Series([float("nan")] * len(top)))
+    ]
+    ax.barh(top["gene_set"].astype(str), top["nes"], color=colours, height=0.7)
+    ax.axvline(0.0, color=PALETTE["primary"], linewidth=0.8)
+    ax.set_xlabel("Normalized enrichment score (NES)")
+    ax.set_ylabel("")
+    ax.set_title(
+        f"GSEA · top {len(top)} gene sets by |NES| (accent = q ≤ 0.05)", fontsize=8
+    )
+    ax.tick_params(axis="y", labelsize=6)
+    return _emit(fig, "omics-gsea")
 
 
 def render(route, outputs):

@@ -47,11 +47,24 @@ def test_utf8_text_is_accepted_and_content_addressed(client, project):
     assert body["chars"] == len(TEXT)
 
 
-def test_binary_content_is_refused_with_a_reason(client, project):
+def test_pdf_without_a_usable_text_layer_is_refused_with_a_reason(client, project):
+    """A PDF is routed to the PDF backend, never decoded as UTF-8."""
     payload = base64.b64encode(b"%PDF-1.7 binary junk \xff\xfe").decode()
     response = client.post(
         f"/api/projects/{project}/paper-files", headers=HEADERS,
         json={"name": "paper.pdf", "content_base64": payload},
+    )
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    # missing backend, encrypted, or unparsable — all three name the PDF path
+    assert "PDF" in detail
+
+
+def test_non_pdf_binary_is_refused_as_not_text(client, project):
+    payload = base64.b64encode(b"\x00\x01\x02\xff\xfe").decode()
+    response = client.post(
+        f"/api/projects/{project}/paper-files", headers=HEADERS,
+        json={"name": "blob.bin", "content_base64": payload},
     )
     assert response.status_code == 422
     assert "UTF-8" in response.json()["detail"]

@@ -83,22 +83,23 @@ def analyze(state, options, progress, encoded):
     progress(f"核对 {len(citations)} 条引用的 PMID / DOI")
     summary = rag.summarise(citations)
 
-    # Uploaded papers are indexed locally. Retrieval is BM25 over chunks, which is
-    # lexical: the labels below say so instead of implying semantic recall.
-    from v3 import rag_index
+    # Uploaded papers are indexed locally. Ranking fuses BM25 with LSA over the
+    # same tokens, so the labels say "LSA" and never "neural embedding".
+    from v3 import rag_index, semantic
 
     local = None
     passages = []
     papers_raw = state["sources"].get("papers.json")
     if papers_raw:
         papers = json.loads(papers_raw[0].decode("utf-8"))
-        progress(f"为用户上传的 {len(papers)} 篇文献建立本地词法索引")
+        progress(f"为用户上传的 {len(papers)} 篇文献建立本地索引（BM25 + LSA）")
         try:
             index = rag_index.build(papers)
-            passages = rag_index.search(index, term, k=rag_index.DEFAULT_K)
+            ranked = semantic.rank(index, term, k=rag_index.DEFAULT_K)
+            passages = ranked["hits"]
             local = {**rag_index.summarise(index), "query": term[: rag.MAX_QUERY],
-                     "n_hits": len(passages)}
-        except rag_index.RagError as exc:
+                     "n_hits": len(passages), "ranking": ranked["ranking"]}
+        except (rag_index.RagError, semantic.SemanticError) as exc:
             local = {"available": False, "reason": str(exc)}
 
     rows = [
@@ -150,10 +151,11 @@ def analyze(state, options, progress, encoded):
     if local and passages:
         heading = chr(10) + '## 本地文献（用户上传）' + chr(10) + chr(10)
         outputs['report.md'] += heading.encode('utf-8')
+        mode = (local.get("ranking") or {}).get("effective", "lexical")
         tail = (
-            f"对 {local['n_documents']} 篇上传文献建立词法索引（BM25），"
-            f"命中 {len(passages)} 段。这是**词法**检索，不是神经语义检索："
-            "措辞差异大时可能检不到。每条命中都带 chunk_id 与来源文件，"
+            f"对 {local['n_documents']} 篇上传文献建立本地索引（BM25 + LSA，本次生效 {mode}），"
+            f"命中 {len(passages)} 段。LSA 是词分布语义，**不是神经语义检索**，"
+            "更不是神经嵌入：同义改写只能部分召回。每条命中都带 chunk_id 与来源文件，"
             "可在 tables/passages.csv 回溯原文段落。" + chr(10)
         )
         outputs['report.md'] += tail.encode('utf-8')

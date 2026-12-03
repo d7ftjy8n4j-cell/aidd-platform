@@ -16,6 +16,18 @@ AIDD 继承根目录 MIT LICENSE 及原作者署名。Pharm-Lab 基线未发现�
 
 许可与归属检查尚不支持对整个数据集合公开再授权。科研包供项目内复算；对外展示前按来源逐项处理。
 
+**图神经网络（本轮新增）。** PyTorch 2.5.1（BSD-3-Clause）与 PyTorch Geometric
+2.8.1（MIT）承担 `gnn` 路线的训练与前向；两者均为 CPU 构建，未使用 GPU。
+本平台不修改上游源码，也不分发其权重以外的任何模型文件：训练得到的权重以
+纯数字（JSON）写入归档，可脱离 torch 读取；但**重放一个冻结模型**仍需同版本
+torch 才能复现浮点级一致的分数。依赖版本与设备（`device: cpu`）写入模型卡。
+旧教学模块 `utils/teach_lab.py` 的 GNN 实现未被 V3 调用。
+https://github.com/pytorch/pytorch · https://github.com/pyg-team/pytorch_geometric
+
+**科研编排画布（本轮新增）。** `@xyflow/react` 13.0.3（React Flow，MIT）用于 `frontend/src/Workflow.tsx`
+的节点画布；节点数据全部来自 `GET /api/routes` 的登记步骤，前端不硬编码步骤或状态。
+许可为 MIT，未修改上游源码。https://github.com/xyflow/xyflow
+
 **论文级导出。** python-docx（MIT）与 openpyxl（MIT）用于生成 `.docx` / `.xlsx`，
 运行版本以 conda-forge 安装为准；两者只消费归档中的 `summary.json`、`report.md` 与
 `tables/*.csv`，不重新计算任何数值。

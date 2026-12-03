@@ -598,12 +598,17 @@ def analyze(state, csv, options, progress, encoded, captures=None):
     if clusters is not None:
         table["shortlist_clusters"] = pd.DataFrame(clusters["assignments"])
     if len(scored) >= 3:
-        space = chem.chemical_space(scored.smiles.tolist(), highlight=set(shortlist_smiles))
+        space = chem.chemical_space(
+            scored.smiles.tolist(),
+            highlight=set(shortlist_smiles),
+            projection=(options or {}).get("projection", "pca"),
+        )
         table["screen_space"] = pd.DataFrame(space["points"])
         summary["cheminformatics"]["chemical_space"] = {
             key: space[key]
             for key in (
-                "method", "note", "n_molecules", "explained_variance_ratio",
+                "requested", "method_id", "method", "note", "axis_labels",
+                "projection", "n_molecules", "explained_variance_ratio",
                 "truncated_to", "rejected",
             )
         }

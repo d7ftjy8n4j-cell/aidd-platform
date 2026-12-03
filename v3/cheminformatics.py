@@ -208,26 +208,114 @@ def pharmacophore_profile(smiles, max_molecules=100):
 # ------------------------------------------------------------------ projection
 
 
-def chemical_space(smiles, highlight=(), max_molecules=1500):
-    """Two-dimensional PCA projection of the Morgan bit matrix.
+def _pca(matrix):
+    from sklearn.decomposition import PCA
 
-    Returns coordinates plus the explained variance ratio, so a reader can see
-    how much of the variance the picture actually shows. This is PCA — not UMAP
-    and not t-SNE; distances in the plane are approximations, and the note says
-    so in the archived table.
+    model = PCA(n_components=2, svd_solver="full", random_state=0)
+    coords = model.fit_transform(matrix)
+    ratio = [round(float(v), 6) for v in model.explained_variance_ratio_]
+    return coords, ratio
+
+
+def _project(matrix, requested):
+    """Return coordinates plus a record of what was actually run.
+
+    A missing optional dependency must never be papered over: if UMAP was asked
+    for and is not installed, the request and the reason both travel with the
+    result, and the axes come from PCA. The archived table then cannot be
+    mistaken for a UMAP picture.
+    """
+    if requested == "umap":
+        try:
+            import umap  # noqa: F401
+        except Exception as exc:
+            coords, ratio = _pca(matrix)
+            return coords, {
+                "requested": "umap",
+                "used": "pca",
+                "available": False,
+                "reason": f"未安装 umap-learn（{type(exc).__name__}），已退回 PCA",
+                "install": "pip install umap-learn",
+                "explained_variance_ratio": ratio,
+            }
+        import umap
+
+        reducer = umap.UMAP(
+            n_neighbors=15,
+            min_dist=0.1,
+            metric="jaccard",
+            random_state=0,
+            n_jobs=1,
+        )
+        coords = reducer.fit_transform(matrix)
+        return coords, {
+            "requested": "umap",
+            "used": "umap",
+            "available": True,
+            "parameters": {
+                "n_neighbors": 15,
+                "min_dist": 0.1,
+                "metric": "jaccard",
+                "random_state": 0,
+                "n_jobs": 1,
+            },
+            "explained_variance_ratio": None,
+            "note": (
+                "UMAP 是非线性嵌入，没有可读的解释方差；平面距离不保序，"
+                "只适合看团块结构，不用于定量比较。"
+            ),
+        }
+    coords, ratio = _pca(matrix)
+    return coords, {
+        "requested": "pca",
+        "used": "pca",
+        "available": True,
+        "explained_variance_ratio": ratio,
+        "note": "PCA 是线性投影，解释方差直接可读。",
+    }
+
+
+def chemical_space(smiles, highlight=(), max_molecules=1500, projection="pca"):
+    """Two-dimensional projection of the Morgan bit matrix.
+
+    ``pca`` is the default: deterministic, and the explained variance makes the
+    information loss visible. ``umap`` is available when ``umap-learn`` is
+    installed; when it is not, the call falls back to PCA **and records the
+    request and the reason**, so an archive can never be read as a UMAP picture
+    that was never produced.
     """
     _check_size(smiles)
     chosen = list(smiles)[: int(max_molecules)]
     parsed, rejected = _molecules(chosen)
     if len(parsed) < 3:
         raise ChemError("化学空间投影至少需要 3 个可解析分子")
+    if projection not in ("pca", "umap"):
+        raise ChemError(f"不支持的投影方法: {projection!r}（可选 pca / umap）")
     import numpy as np
-    from sklearn.decomposition import PCA
 
     fingerprints = _fingerprints([mol for _, _, mol in parsed])
     matrix = np.asarray([list(fp) for fp in fingerprints], dtype=float)
-    model = PCA(n_components=2, svd_solver="full", random_state=0)
-    coords = model.fit_transform(matrix)
+    coords, info = _project(matrix, projection)
+
+    used = info["used"]
+    ratio = info.get("explained_variance_ratio")
+    if used == "umap":
+        method = "UMAP（Morgan r=2, 2048 bit，jaccard 距离）"
+        axis_labels = ["UMAP-1", "UMAP-2"]
+        note = info["note"]
+    else:
+        method = "PCA（Morgan r=2, 2048 bit 的二值矩阵，full SVD）"
+        axis_labels = [
+            f"PC1 ({ratio[0]:.1%})" if ratio else "PC1",
+            f"PC2 ({ratio[1]:.1%})" if ratio else "PC2",
+        ]
+        base = "这是 PCA 投影，不是 UMAP / t-SNE；平面距离只近似原始 Tanimoto 距离。"
+        note = (
+            base
+            if info["requested"] == "pca"
+            else f"请求的是 UMAP，但{info['reason']}；{base}"
+        )
+
     highlighted = set(highlight or ())
     points = [
         {
@@ -238,10 +326,13 @@ def chemical_space(smiles, highlight=(), max_molecules=1500):
         }
         for position, (_index, raw, _mol) in enumerate(parsed)
     ]
-    ratio = [round(float(v), 6) for v in model.explained_variance_ratio_]
     return {
-        "method": "PCA（Morgan r=2, 2048 bit 的二值矩阵，full SVD）",
-        "note": "这是 PCA 投影，不是 UMAP / t-SNE；平面距离只近似原始 Tanimoto 距离。",
+        "requested": info["requested"],
+        "method_id": used,
+        "method": method,
+        "note": note,
+        "axis_labels": axis_labels,
+        "projection": info,
         "n_molecules": len(points),
         "explained_variance_ratio": ratio,
         "points": points,

@@ -5,6 +5,8 @@ import {ValidationResults,type Validation} from './Validation'
 import {Feedback} from './Feedback'
 import {NetworkSettings,StructureReview,ScreenSettings,DataTable,MDSettings,MDResults,BatchDockSettings,BatchDockResults,type Structure,type Settings,type MDSummary,type BatchDockSummary} from './PhaseTwo'
 import {LiteratureCentre,EvidenceCentre,SystemCentre} from './Centers'
+import {OutputsCentre} from './OutputsCentre'
+import {WorkflowCanvas} from './Workflow'
 
 import type {DockingData,GraphData} from './ScienceViews'
 const GraphView=lazy(()=>import('./ScienceViews').then(m=>({default:m.GraphView})))
@@ -16,7 +18,7 @@ type Item = {id:string,question:string,created:string}
 type Project = Item & {proposal:{plan:Plan,model:string|null,review_issue?:string},tasks:Task[]}
 type Result = {graph:GraphData|null,docking:DockingData|null,ranking:Record<string,unknown>[],terms:Record<string,unknown>[],literature:Record<string,unknown>[]|null,screen:{flow:Record<string,unknown>[],shortlist:Record<string,unknown>[],predictions:Record<string,unknown>[]}|null,summary:{poses?:Record<string,unknown>[];route?:string;shortlist_diversity?:Record<string,unknown>} & Partial<Validation>,report:string,reference:{descriptors:Record<string,number>}|null,
   sources:Record<string,{url:string,sha256:string}>,handoff:{question:string,review_items:string[]}|null}
-const names:Record<string,string>={herb_disease:'甘草 · 2 型糖尿病',target:'人类 EGFR · 参考分子',egfr_rf:'EGFR · 骨架留出建模',egfr_external:'EGFR · 独立测定核验',network:'甘草 · PPI 与富集',redock:'DAPK1 · 参考重对接',screen:'EGFR · 候选分子批量筛选',literature:'文献检索 · Europe PMC',omics:'组学 · 表达矩阵分析',md:'分子动力学 · 短轨迹',docking_batch:'批量对接 · 自定义受体与配体库',unsupported:'超出当前路线'}
+const names:Record<string,string>={herb_disease:'甘草 · 2 型糖尿病',target:'人类 EGFR · 参考分子',egfr_rf:'EGFR · 骨架留出建模',egfr_external:'EGFR · 独立测定核验',network:'甘草 · PPI 与富集',redock:'DAPK1 · 参考重对接',screen:'EGFR · 候选分子批量筛选',literature:'文献检索 · Europe PMC',omics:'组学 · 表达矩阵分析',md:'分子动力学 · 短轨迹',docking_batch:'批量对接 · 自定义受体与配体库',gnn:'EGFR · 图神经网络建模',generate:'分子生成 · SMILES 语言模型',unsupported:'超出当前路线'}
 const statuses:Record<string,string>={queued:'排队中',running:'运行中',cancelled:'已取消',failed:'失败',complete:'已完成'}
 const examples=['甘草与 2 型糖尿病的关联靶点是否包含 EGFR？请核查参考分子的记录。','核查人类 EGFR 靶点的 CHEMBL50 参考结构和 IC50 记录。','研究甘草与 2 型糖尿病交集基因的 STRING 网络和 GO、KEGG 富集。','核查人类 DAPK1 的 5AUW 槲皮素共晶口袋并执行参考重对接。','用独立 EGFR 测定核验冻结模型的分类、校准和适用域。','用仓库内真实 ChEMBL 候选库批量筛选 EGFR 候选分子，并按骨架配额排序。','检索 EGFR 抑制剂耐药机制的已发表文献，并核对每条引用的 PMID。','分析上传的表达矩阵，找出差异表达基因并与靶点集合交叉。','对上传的受体与配体跑一段可复现的短程分子动力学并报告可观测量。']
 async function api<T>(path:string, data?:unknown):Promise<T>{
@@ -43,7 +45,7 @@ function App(){
   const [dockReceptor,setDockReceptor]=useState<string|null>(null),[dockLigands,setDockLigands]=useState<string|null>(null)
   const [dockCenter,setDockCenter]=useState<number[]>([0,0,0]),[dockSize,setDockSize]=useState<number[]>([20,20,20]),[dockSeed,setDockSeed]=useState(42),[dockChain,setDockChain]=useState('')
   const [dark,setDark]=useState(false)
-  const [center,setCenter]=useState<'study'|'literature'|'evidence'|'system'>('study')
+  const [center,setCenter]=useState<'study'|'workflow'|'literature'|'outputs'|'evidence'|'system'>('study')
   async function guarded(action:()=>Promise<void>){setBusy(true);setError('');try{await action()}catch(e){setError(String((e as Error).message))}finally{setBusy(false)}}
   function toBase64(bytes:Uint8Array):string{let out='';const chunk=0x8000;for(let i=0;i<bytes.length;i+=chunk){out+=String.fromCharCode(...bytes.subarray(i,i+chunk))}return btoa(out)}
   function uploadMd(kind:'receptor'|'ligand',file:File){return guarded(async()=>{
@@ -70,12 +72,12 @@ function App(){
   return <div className={dark?'studio dark':'studio'}><aside><div className="brand"><span>药尘光</span><small>YCG Research Studio</small></div>
     <button onClick={fresh} disabled={busy}>＋ 新建研究</button><h3>科研项目</h3><nav>{items.map(p=><button disabled={busy} key={p.id} aria-current={id===p.id} onClick={()=>guarded(async()=>open(await api<Project>('/projects/'+p.id)))}>{p.question}</button>)}</nav>
     <h3>功能中心</h3>
-    <nav>{([['study','科研工作台'],['literature','文献中心'],['evidence','证据中心'],['system','系统管理']] as const).map(([key,label])=>
+    <nav>{([['study','科研工作台'],['workflow','科研编排'],['literature','文献中心'],['outputs','论文与成果'],['evidence','证据中心'],['system','系统管理']] as const).map(([key,label])=>
       <button key={key} aria-current={center===key} onClick={()=>setCenter(key)}>{label}</button>)}</nav>
     <button className="theme" onClick={()=>setDark(!dark)}>{dark?'浅色界面':'深色界面'}</button></aside><main>
     <header><div><small>药尘光 V3.0</small><h1>{project?'项目工作台':'新建研究'}</h1></div><span className="tag">本地工作区</span></header>
     {error&&<p role="alert" className="error">{error}</p>}
-    {center==='literature'?<LiteratureCentre api={api}/>:center==='evidence'?<EvidenceCentre api={api}/>:center==='system'?<SystemCentre api={api}/>:<>
+    {center==='literature'?<LiteratureCentre api={api}/>:center==='outputs'?<OutputsCentre api={api}/>:center==='evidence'?<EvidenceCentre api={api}/>:center==='system'?<SystemCentre api={api}/>:center==='workflow'?<WorkflowCanvas routes={routes} route={plan.route} names={names} status={project?.tasks[0]?.status||''} statusLabel={statuses[project?.tasks[0]?.status||'']||'未执行'} hasTask={Boolean(project?.tasks.length)}/>: <>
     {!project?<section><h2>科学问题</h2><textarea aria-label="科学问题" maxLength={1000} rows={3} value={question} onChange={e=>setQuestion(e.target.value)} placeholder="输入研究问题，或选择下方已有真实数据的案例"/>
     <div className="actions">{examples.map((s,i)=><button key={s} onClick={()=>{setQuestion(s);setPlan({route:['herb_disease','target','network','redock','egfr_external','screen','literature','omics','md'][i],rationale:s})}}>{['甘草与糖尿病案例','EGFR 参考物案例','PPI 与富集案例','DAPK1 重对接案例','EGFR 独立核验案例','EGFR 批量筛选案例','文献检索案例','组学分析案例','分子动力学案例'][i]}</button>)}</div>
     <label>计划来源<select value={manual?'manual':'llm'} onChange={e=>setManual(e.target.value==='manual')}><option value="llm">科研助手 · 工具调用</option><option value="manual">研究者手动拟定</option></select></label>

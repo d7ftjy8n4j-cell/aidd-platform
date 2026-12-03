@@ -1,5 +1,10 @@
 # 当前状态
 
+## 验收判定
+
+25 条 P0 门禁的逐条判定、证据路径与复现命令见 **[docs/GATES.md](docs/GATES.md)**
+（通过 20 · 部分 5 · 未通过 0，2026-12-03 复测）。端到端演示见 [docs/E2E-DEMO.md](docs/E2E-DEMO.md)。
+
 ## 概览
 
 V3.0（YCG Research Studio）是 FastAPI + React 的科研工作站。V1/V2 的 Streamlit
@@ -31,6 +36,20 @@ python -m v3.start --port 8000         # API + 已构建前端 + 单 Worker
 
 访问 `http://localhost:8000`。`TrustedHost` 只放行 `localhost`/`127.0.0.1`/`[::1]`。
 
+## 端到端演示（第三方可直接跑）
+
+```bash
+python -m v3.e2e_demo          # 结束即清理临时工作区
+python -m v3.e2e_demo --keep   # 保留工作区与 transcript.txt
+```
+
+脚本起真实的 `uvicorn v3.api:app` 与 `v3.worker` 两个进程，在**全新临时工作区 + 离线**条件下走完
+建项目 → 审核 → 执行 → 读结果 → 下载科研包 → 逐成员复算；失败非零退出并打印子进程日志。
+实测 258 s，`archive.verify` 判定 `byte-identical`（6 成员、偏差 0.0）。转录见 `docs/E2E-DEMO.md`，
+其中列明它**不证明**什么（未点浏览器、未联网调用 LLM、无真实湿实验数据、只覆盖一条路线）。
+
+同一条链路的 pytest 版为 `v3/tests/test_e2e_flow.py`（10 项、约 80 s）。
+
 ## 离线重跑（第三方）
 ```bash
 python -m v3.offline_pack export v3/local/offline-packs/all-routes-pack   # 从当前缓存导出
@@ -40,6 +59,9 @@ YCG_OFFLINE=1 python -m v3.start --port 8000                       # 之后可�
 ```
 离线模式下缓存即使超过 TTL 也会被使用，但会报告 `freshness: stale` 与 `cache_age_s`；
 完全没有缓存时仍然明确失败并给出 URL，不联网补取、不用替代数据。
+
+**路线级子包**：`python -m v3.offline_pack export-route <pack> --archive <该次运行的 zip>` 只导出
+这一次运行实际读过的条目（范围取自包内 `source-index.json`，不是手工 URL 表）；缓存缺任何一条即导出失败并点名。
 
 ## KNIME 列定义
 每个归档自动附加 `knime/columns.json`（逐表逐列：`long`/`double`/`boolean`/`string`、缺失计数、
@@ -52,13 +74,17 @@ YCG_OFFLINE=1 python -m v3.start --port 8000                       # 之后可�
 避免用交集表估一个 Venn。
 
 ## 本地文献索引（词法）
-`POST /api/projects/{key}/paper-files` 接收 UTF-8 文本（≤5 MiB、≥40 字符；PDF 字节被拒并提示先转文本）。
+`POST /api/projects/{key}/paper-files` 接收 UTF-8 文本或 PDF（≤5 MiB、≥40 字符）。
+PDF 按 `%PDF-` 魔数走 `v3/pdf.py`（实装 pypdf 7.2.0，后端顺序 pypdf → PyPDF2 → pdfminer），
+加密、无文本层（扫描件）与过短分别报错，损坏文件返回 422 而不是 500；
+实测文本 PDF 抽取 125 字符且 `T790M`/`C797S` 原样保留。
 `literature` 路线用 `v3/rag_index.py` 建 BM25 索引（拉丁词 + 中文二元组），归档写
 `tables/passages.csv` 与 `summary.local_literature_index`，报告写明**这是词法检索、不是神经语义检索**。
 去重按 DOI → PMID → 归一化标题归并并保留 `merged_from` 来源链。
 
-## 前端四个入口
-`科研工作台`（11 条路线流程与审核门禁）、`文献中心`（Europe PMC 检索 → PMID 核对 → 题录表，
+## 前端五个入口
+`科研工作台`（13 条路线流程与审核门禁）、`科研编排`（React Flow 画布：节点=该路线登记的步骤，
+状态只显示任务级状态并明写不做步骤级推断）、`文献中心`（Europe PMC 检索 → PMID 核对 → 题录表，
 仍走同一审核流程）、`证据中心`（任务 × 模型 ID × 数据卡/模型卡摘要 × 加性残差 × 科研包下载）、
 `系统管理`（`GET /api/system`：版本、实现摘要、引擎、Open Babel/PLIP、可选组件、取数策略）。
 系统接口只报「有/没有」，不返回任何密钥。
@@ -71,7 +97,7 @@ docker compose up --build              # api + worker，共享 studio-data 卷
 
 镜像内 `python -m v3.bootstrap` 在构建期执行，哈希校验失败即构建失败。
 
-## 十一个研究路线
+## 十三个研究路线
 
 | 路线 | 内容 | 外部依赖 |
 |---|---|---|
@@ -79,6 +105,8 @@ docker compose up --build              # api + worker，共享 studio-data 卷
 | `herb_disease` | 成分筛选 → 靶点映射 → 疾病交集 → EGFR 跨库核对 | 同上 + ChEMBL + PubChem |
 | `target` | EGFR 身份核查 + CHEMBL50 参考物描述符 | ChEMBL、PubChem |
 | `egfr_rf` | 骨架留出随机森林训练与导出 | 仓库内 ChEMBL 快照 |
+| `gnn` | **靶点专属图神经网络**：与 `egfr_rf` 同一骨架留出划分，GINE + 纯数字权重导出 | 仓库内 ChEMBL 快照、torch 2.5.1、PyG 2.8.1 |
+| `generate` | **分子生成**：字符级 SMILES LSTM，采样后过 Lipinski / 结构警报 / 新颖性过滤；**不产出任何活性数值** | 仓库内 ChEMBL SMILES 列、torch 2.5.1 |
 | `screen` | **批量筛选**：训练 → 排除训练重叠 → 打分 → 适用域 + Lipinski → 候选清单（可选骨架配额排序） | 仓库内 10203 条候选快照（无网络） |
 | `egfr_external` | 冻结模型的外部测定核验（含负结果） | 11 项 ChEMBL 测定快照 |
 | `redock` | DAPK1 5AUW × 槲皮素参考重对接 | RCSB、PubChem、Vina、Open Babel |
@@ -104,7 +132,7 @@ docker compose up --build              # api + worker，共享 studio-data 卷
 
 ```bash
 # V3（需要 conda ycg-v3 与 v3.bootstrap）
-python -m pytest v3/tests -q                       # 588 passed, 3 skipped
+python -m pytest v3/tests -q                       # 752 passed, 3 skipped
 
 # Pharm-Lab（独立仓库，需 matplotlib-venn / pyvis）
 cd ../pharm-lab && python -m unittest discover -s tests   # 13 tests, skipped=2
@@ -113,7 +141,9 @@ cd ../pharm-lab && python -m unittest discover -s tests   # 13 tests, skipped=2
 python v3/tests/stress_probe.py http://127.0.0.1:8000
 ```
 
-`tests/test_task_runtime.py` 在 Windows 跳过一项（无 POSIX SIGTERM）。
+生命周期用例在 `test_studio.py`（`test_review_and_cancel`、`test_interrupted_worker_can_resubmit`）
+与 `test_hardening.py`（`test_second_approval_while_a_task_is_active_is_refused`）；
+`stress_probe.py` 做并发压测。验收判定见 `docs/GATES.md`。
 
 - **取数策略集中**：`v3/dataservices.py` 负责缓存、按主机限流、有界重试与
   来源/版本记录；`science.fetch_source` 委托它，八条路线因此共享同一套行为。
@@ -162,7 +192,8 @@ AI 仍只有提案权：注册表里没有 `execute` 权限，`describe_routes` 
 `v3/cheminformatics.py` 提供四项：Butina 聚类（距离阈值 0.4）、rdFMCS 公共子结构（带超时与覆盖度）、
 RDKit BaseFeatures 药效团家族计数、Morgan 位矩阵的 PCA 二维投影。`screen` 路线把它们写进
 `summary.cheminformatics` 与 `tables/{shortlist_clusters,screen_space}.csv`，并渲染
-`screen-chemical-space`（四格式）。投影**是 PCA 不是 UMAP**，轴标注解释方差（实测 10.6% / 6.3%），
+`screen-chemical-space`（四格式）。投影**默认是 PCA 不是 UMAP**，轴标注解释方差（实测 10.6% / 6.3%）；
+`projection="umap"` 可选，缺 `umap-learn` 时退回 PCA 并在摘要写明请求与原因（轴标签随实际方法变）。
 表与摘要都写明这一点；簇数用来把「20 个分子」改述成「9 个簇、最大簇占 30%」。
 
 ### 数据卡与模型卡
@@ -173,6 +204,49 @@ RDKit BaseFeatures 药效团家族计数、Morgan 位矩阵的 PCA 二维投影�
 AUC 当前瞻性能）。`external_validation` 缺省写 `not_run_in_this_archive`——沉默不读作通过。
 同一份数据卡在 `egfr_rf` 与 `screen` 两条路线上得到相同摘要（`4615ce4d…`），可作为
 跨路线一致性检查。
+
+### 图神经网络（`gnn` 路线）
+`v3/gnn.py` 训练一个靶点专属 GINE：38 维原子特征（元素/度/形式电荷/杂化/氢数 one-hot
++ 芳香性 + 成环）、7 维键特征（键型 one-hot + 共轭 + 成环）、3 层带残差与 BatchNorm、
+mean+max 池化。**划分复刻 `v3/model.py` 的同一过程**（非手性 Murcko + `GroupShuffleSplit(seed=42)`），
+并把留出集算成 `split_signature`；实测两条路线的留出分子逐分子相同、骨架交集为 0，
+所以 `gnn` 与 `egfr_rf` 的指标可以并排读。验证集只从训练骨架里切（seed 7），早停不碰留出集。
+
+权重以**纯数字**写进 `model.json`（42 个数组、38,087 个参数），不是 pickle：
+归档脱离训练环境也能打开与重算，也不会被反序列化成代码执行。
+墙钟耗时**不进归档**（不可复现），由任务运行时记录。
+
+实测（1606 分子清洗后，留出 278：228 阳性 / 50 阴性）：
+ROC-AUC 0.8894、AP 0.9731、平衡准确率 0.8130，训练 15 轮（最佳第 3 轮）。
+同留出集上森林为 0.8768 / 0.9673 / 0.5500——平衡准确率的差距主要来自森林阈值未校准，
+**不构成「GNN 更好」的证据**；两者都只是同一历史快照的单次骨架留出。
+归档 8 成员复算 `byte-identical`，两次独立训练的 `model.json` 逐位相同。
+
+旧教学实现 `utils/teach_lab.py::train_gnn_model` 用随机 8:2 划分（同骨架跨训练/测试），
+属 P0-A 禁止的泄漏，已审计并明确**不接入**。
+
+### 分子生成（`generate` 路线）
+`v3/generate.py` 训练字符级 SMILES LSTM（emb 64 / hidden 128 / 2 层），语料是仓库内
+`chembl_egfr_full_2026.csv` 的 **SMILES 列**；`pIC50` 列不参与训练，输出里**没有任何活性列**。
+超长序列直接剔除不截断（截断后的串常是另一个甚至无法解析的分子），剔除条数入卡。
+
+评估与模型一起交付，因为「生成了 500 个分子」不是结果：
+
+| 指标 | 分母 |
+|---|---|
+| 有效性 | 全部采样（非法结构计入，不剔除） |
+| 唯一性 | 可解析条数 |
+| 新颖性 | 去重后条数（规范化精确匹配，不是新化学） |
+| 骨架新颖性 | 生成的 Murcko 骨架数 |
+| 内部多样性 | 去重分子两两 1 − Tanimoto 的均值（有对数上限） |
+
+实跑 20 轮（8 线程、300 条）：T=0.8 有效性 **38.3%**（115/300）、唯一性 93.0%、
+新颖性 85.0%、骨架新颖 58.2%；T=1.0 有效性 17.7%、骨架新颖 66.7%。温度越低越合法、
+越高越多样，所以 `temperature` 入归档、默认 0.8。**38% 有效性说明容量与训练量不足**，
+报告如实这么写，不归因于语料。
+
+复现：8 线程两次训练权重逐位相同；**1 线程与 8 线程不同**，因此线程数写进卡片与设置，
+重放必须同线程数。归档 6 成员复算 `byte-identical`。
 
 ### 对接引擎
 `redock` 路线支持 `engine=vina|smina` 与 `plip=true`。引擎由服务端实际探测，未安装则任务

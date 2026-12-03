@@ -35,7 +35,7 @@
 | 系统自检接口 | **A** | `GET /api/system`：11 路线、引擎 installed=[vina] / supported=[smina,vina]、Open Babel 路径、可选组件 openmm/shap/docx/openpyxl 均 True（本机实测）、离线与缓存策略；5 项测试含「不返回密钥」 |
 | 森林内分歧（不确定性口径） | **A（有限口径）** | `model.vote_stats`：64 棵树 std/分位；`tables/screen_uncertainty.csv` + `summary.model_uncertainty`；实测 20 候选最大分歧 0.0265、阈值 0.05 命中 0；口径写明「不是置信区间、未校准」 |
 | 模型归因（置换 SHAP） | **A** | `v3/explain.py`：解释归档森林本身（`score_features` 同一遍历），背景 40 个训练分子等距抽样，`shap` 0.54.1；`screen` 前 3 名实跑加性残差 8.88e-16，`tables/shap_contributions.csv` + `figures/screen-shap` 四格式；口径写明「不是因果证据」 |
-| 化学信息学读数（聚类 / 公共子结构 / 药效团 / 化学空间） | **A** | `v3/cheminformatics.py`；`screen` 实跑 20 候选 → 9 簇（最大簇 6、30%）、MCS 6 原子 coverage 1.0、药效团 Acceptor 111 / Aromatic 67 / Donor…；化学空间 PCA 图四格式，轴标 PC1 10.6% / PC2 6.3% 并注明「非 UMAP」 |
+| 化学信息学读数（聚类 / 公共子结构 / 药效团 / 化学空间） | **A** | `v3/cheminformatics.py`；`screen` 实跑 20 候选 → 9 簇（最大簇 6、30%）、MCS 6 原子 coverage 1.0、药效团 Acceptor 111 / Aromatic 67 / Donor…；化学空间 PCA 图四格式，轴标 PC1 10.6% / PC2 6.3%；`projection="umap"` 可选，缺 `umap-learn` 时退回 PCA 并把请求与原因写入摘要 |
 | 批量虚拟筛选（自定义受体/配体库） | **A** | `docking_batch` 路线 + `POST /api/projects/{key}/docking-files`：受体 5AUW 链 A（2504 原子 / 534 残基）+ 3 个真实黄酮配体（SMILES 经 ETKDGv3+MMFF 生成三维），Vina 1.2.5 实跑 3/3 成功，排序 luteolin −9.53 / kaempferol −9.12 / quercetin −9.01 kcal·mol⁻¹，归档 14 成员、复算通过；平台不猜口袋与链，二维 SDF 记录被拒 |
 | 冻结模型外部核验 | **A / F** | 11 项测定、泄漏排除；阴性压力组特异度 0.0000，**筛选用途未通过**（负结果保留） |
 | 模型批量筛选候选分子 | **A** | `screen` 路线：10203 条真实 ChEMBL 候选 → 排除 1606 条训练重叠 → 打分 → 适用域 81.8% → Lipinski → 候选清单；`ranking=scaffold` 按骨架配额（每骨架保底 1、其余 n^0.5）排序，报告 `score_cost` 与单骨架占比，并禁止外推富集幅度 |
@@ -46,10 +46,14 @@
 | 成果导出（Word / Excel） | **A** | `v3/exports.py`：每个归档带 `report.docx` 与 `tables.xlsx`，可被 python-docx/openpyxl 重新打开；缺库写说明；同输入字节稳定 |
 | MD 时间序列与曲线 | **A** | `tables/frames.csv`、`tables/rmsf.csv`（实测 46 个 Cα）+ `md-trajectory`/`md-rmsf` 四格式；面积上界不画曲线 |
 | 统一实体标识 | **A** | `v3/entities.py`：化合物/靶点/结构/疾病四类记录，格式校验 + 冲突/歧义/立体化学问题；`target` 路线归档实测含完整身份块 |
-| SHAP、不确定性、UMAP、Butina、MCS、药效团、KNIME | B | 模块存在（`utils/*`），端到端科研输出待验；未接入 V3 |
+| SHAP、Butina、MCS、药效团、KNIME | **A** | 均已接入 V3 路线：`explain.py`（SHAP 加性残差 8.9e-16）、`cheminformatics.py`（Butina/MCS/药效团）、`knime.py`（列类型推断）。本行原写「模块存在、未接入」，已过期 |
 | Smina、PLIP、批量对接、3D、激酶相似性 | B | `docking_utils.py`、`interaction_utils.py`、`pages/kinase_similarity.py`；V3 目前只调度 Vina |
 | OpenMM 短程分子动力学 | **A / F** | `md` 路线实跑：OpenMM 8.6.1 + CPU 平台 + PME，真实 DCD 入包（460 KB，CORD 头），RMSD / Rg / 面积上界 / 势能写入观测量表；**不含配体**（Amber14 无小分子模板，明确标注）；**非逐位复现**（声明 `environment-dependent`，只比较观测量表并上报实测偏差）；未实跑长模拟 |
-| MM-GBSA、LSTM 生成 | B/F | 模块存在；MM-GBSA 只给非极性项、不给总数；未实跑收敛采样或生成训练 |
+| 靶点专属图神经网络（GNN） | **A** | `v3/gnn.py` + `gnn` 路线：38 维原子 / 7 维键特征，3 层 GINE；与随机森林**同一骨架留出划分**（留出集签名可比对），因此两条路线指标可并排放；权重纯数字入包，`model.json` 两次独立训练逐位相同；归档复算 `byte-identical`。旧随机划分实现不接入 |
+| 分子生成（字符级 LSTM） | **A** | `v3/generate.py` + `generate` 路线：字符级 SMILES LSTM，权重纯数字入包；评估给分母（有效性/唯一性/新颖性/骨架新颖/内部多样性）；漏斗：可解析 → Lipinski → 结构警报 → 不再语料中；**输出无任何活性列**。实跑 T=0.8：有效性 38.3%、唯一性 93.0%、新颖性 85.0%；归档复算 `byte-identical` |
+| MM-GBSA | B/F | 模块存在；只给非极性项、不给总数；未实跑收敛采样 |
+| 角色编排（选谁 / 为何跳过） | **A** | `v3/orchestrator.py`：路线 + 关键词确定性选角；`steps ∪ skipped` 覆盖全部角色且各带触发理由；`check()` 断言不变量；拦截临床疗效与「保证有效」类问题；`role_plan` 随任务记录入归档 |
+| 八专业角色与权限隔离 | **A** | `v3/agents.py`：文献/假设/药理/组学/药物设计/结构/实验/审查；每角色独立允许工具集，工具表按角色过滤后再逐条复核越权调用；`text` 与 `tool_calls[].result` 分列并标注"文本未经核对"；`GET /api/agents` 只读展示 |
 | Provider 抽象与预算 | **A（离线验证）** | `providers.py` + `GET /api/model`；`llm-ledger.jsonl` 记账；预算耗尽拒绝；密钥不出现在任何返回体（有测试）。真实联网调用需密钥，本轮未复测 |
 | 工具注册表与权限 | **A** | `toolregistry.py`：`read` / `propose` 两级，无 `execute`；`describe_routes` 只读回灌后再出计划；未注册工具拒 |
 | 可审核计划（真 LLM） | **A** | DeepSeek 两模型返回 `propose_plan`；usage 与原始 tool_call 归档；预算可配置 |
@@ -60,8 +64,9 @@
 | 统一取数层（缓存/限流/重试/版本/来源） | **A** | `v3/dataservices.py`；17 项测试（缓存命中不联网、离线缺缓存拒绝、404 不重试、429 重试、限流间隔、元数据字段齐全）；`science.fetch_source` 委托该层 |
 | 证据链与分级复算 | **A** | `source-index` + `manifest`；`byte-identical` / `numerically-equivalent` / `divergent` / `uncomparable` |
 | 容器化部署 | **A** | 镜像 1.28 GB、非 root、`bootstrap` 构建期校验；卷共享；hadolint exit 0 |
-| 组学（表达矩阵） | **A** | `v3/omics.py` + `omics` 路线：QC（只报告不删除）、PCA、差异表达（Welch t + BH）、火山图/热图、与靶点集合交叉；**计数矩阵被拒绝**（需负二项模型）；批次信息记录但未校正 |
-| RAG 文献知识库 | **B** | `v3/rag.py` + `literature` 路线：Europe PMC 检索 → 原始响应入包 → 逐条核对 PMID/DOI（规则「全部」非「任一」）→ 按 `pubTypeList` 标注声明类型 → 证据等级 `literature`；报告与交接写明未获取全文、不判断研究空白。**剩余**：向量索引、检索重排、全文解析（R-07） |
+| 组学（表达矩阵） | **A** | `v3/omics.py` + `omics` 路线：QC（只报告不删除）、PCA、差异表达（Welch t + BH）、火山图/热图、与靶点集合交叉、GSEA、**批次位移校正**（`batch_center`，分组总均值不变、混杂与不可分离样本点名）；**计数矩阵被拒绝**（需负二项模型） |
+| 语义检索（LSA）与排名融合 | **A** | `v3/semantic.py`：TF-IDF → TruncatedSVD 余弦 + BM25，RRF 融合；逐命中给出 `lexical_rank`/`semantic_rank`；少于 4 段自动退化词法并写原因；`mode="neural"` 明确拒绝（无 sentence-transformers、HF 不可达）；`literature` 路线已接入 |
+| RAG 文献知识库 | **B** | `v3/rag.py` + `literature` 路线：Europe PMC 检索 → 原始响应入包 → 逐条核对 PMID/DOI（规则「全部」非「任一」）→ 按 `pubTypeList` 标注声明类型 → 证据等级 `literature`；报告与交接写明未获取全文、不判断研究空白。**剩余**：段落向量**未持久化落库**（LSA 每次随路线重建，检索重排已在上一行实现）；PDF 抽取已实现（`v3/pdf.py`，魔数路由 + 后端抽象）并有真实用例 |
 | 论文级图表导出（SVG/PDF/TIFF） | **A** | `v3/figures.py`：富集气泡图、核心靶点条形图、分数分布、成药性面板，各出 SVG/PDF/TIFF；作为 `captures` 归档（完整性校验、复算不重渲染）；复算仍为 `byte-identical` |
 | 通用工作流编辑器 | **C** | 计划可编辑，但无节点式编排 |
 | 多用户认证与多租户 | **E** | 定位单研究者本地；回环 + TrustedHost + 本地变异头 |

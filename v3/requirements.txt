@@ -24,3 +24,12 @@ shap==0.54.1
 # 论文级导出（v3/exports.py）：Word 与 Excel。缺失时归档写入 export-unavailable.txt
 python-docx==1.2.0
 openpyxl==3.1.5
+
+# 论文 PDF 文本抽取（v3/pdf.py）：按 %PDF- 魔数路由，后端顺序 pypdf → PyPDF2 → pdfminer。
+# 缺失时上传接口返回 422 并给出安装命令，不把 PDF 字节当 UTF-8 解。
+pypdf==7.2.0
+
+# 图神经网络（v3/gnn.py）与分子生成（v3/generate.py）。本机为 CPU 构建。
+# 缺失时两条路线在入口处失败并给出安装命令，不退回随机基线。
+torch==2.5.1
+torch-geometric==2.8.1

@@ -211,12 +211,21 @@ def test_omics_with_gene_sets_runs_end_to_end(api):
     assert task["status"] == "complete", task["message"]
 
     with ZipFile(store.home() / task["archive"]) as z:
+        members = set(z.namelist())
         summary = json.loads(z.read("summary.json"))
         gsea = list(csv.DictReader(io.StringIO(z.read("tables/gsea.csv").decode())))
         differential = list(
             csv.DictReader(io.StringIO(z.read("tables/differential.csv").decode()))
         )
         report = z.read("report.md").decode()
+        cells = list(
+            csv.DictReader(io.StringIO(z.read("tables/batch_cells.csv").decode()))
+        )
+        pca_before = list(
+            csv.DictReader(
+                io.StringIO(z.read("tables/pca_uncorrected.csv").decode())
+            )
+        )
 
     assert summary["gsea"]["available"] is True
     assert summary["gsea"]["gene_sets_tested"] == 3
@@ -225,3 +234,14 @@ def test_omics_with_gene_sets_runs_end_to_end(api):
     assert {row["gene_set"] for row in gsea} == {"UP", "DOWN", "SPREAD"}
     assert "hedges_g" in differential[0]
     assert "不是 ComBat" in report or "批次" in report
+
+    # Both states of the matrix are archived, and the correction is auditable
+    # from the archive alone.
+    assert "tables/pca_uncorrected.csv" in members
+    assert "tables/batch_cells.csv" in members
+    assert summary["pca"]["state"] == "after_batch_adjustment"
+    assert summary["pca"]["before_adjustment"]["n_components"] >= 2
+    assert len(pca_before) == summary["n_samples"]
+    assert summary["batch_adjustment"]["group_mean_max_shift"] == 0.0
+    assert cells and {row["corrected"] for row in cells} == {"true"}
+    assert "分组总均值的最大位移" in report

@@ -14,12 +14,12 @@
 
 | 章节 | 缺口数 | 下一优先 |
 |---|---|---|
-| §09 AIDD 深度功能 | 7 | 高 |
+| §09 AIDD 深度功能 | 4 | 高 |
 | §10 统一实体标识 | 1（部分完成） | 高 |
 | §11 多智能体与工具注册表 | 4 | 高 |
-| §12 RAG 语义层 | 6 | 高 |
+| §12 RAG 语义层 | 4 | 高 |
 | §13 组学方法 | 3 | 中 |
-| §17 前端功能中心 | 4 | 中 |
+| §17 前端功能中心 | 2 | 中 |
 | §18 图表与文档导出 | 3 | 中 |
 
 ## 二、逐条清单
@@ -28,13 +28,13 @@
 
 | 要求 | 状态 | 核实方式 |
 |---|---|---|
-| GNN 图神经网络（靶点专属训练） | **未开始** | `grep -ril GraphConv v3/*.py` 为空；只有 `utils/teach_lab.py`（V1/V2 教学模块，未接入 V3 路线） |
+| GNN 图神经网络（靶点专属训练） | **已具备（2026-12-03）** | `v3/gnn.py`：38 维原子 + 7 维键特征（one-hot/布尔），3 层 GINE（残差 + BN + mean/max 池化），**与 `v3/model.py` 完全相同的骨架留出划分**，验证集只从训练骨架里切；权重以纯数字导出（非 pickle），归档可脱离训练环境重算。实跑留出 278 分子、ROC-AUC 0.8894 / AP 0.9731 / 平衡准确率 0.8130，训练 15 轮（最佳第 3 轮）；归档 8 成员**逐位复算通过**（`verdict: byte-identical`）。旧教学实现 `utils/teach_lab.py::train_gnn_model` 用的是随机 8:2 划分（同骨架跨训练/测试），已审计并**明确不接入** |
 | PAINS / Brenk 结构警报 | **已具备（本轮）** | `v3/alerts.py`：RDKit 内置 PAINS 480 条 + BRENK 105 条；`screen` 路线为每个候选加 `alerts`/`alert_count` 列，summary 记 `structural_alerts`，报告写出命中数与「不是结论」的口径；实跑 800 候选：命中 739、干净 61、无法解析 0 |
 | SHAP 模型解释 | **已具备（本轮）** | `v3/explain.py`：`shap.PermutationExplainer` 解释归档森林（与 `score_features` 同一条遍历，不是重新训练），背景为训练集确定性等距抽样 40 个；`screen` 对前 3 名做归因，写 `tables/shap_contributions.csv` 与 `figures/screen-shap`。实测加性残差 **8.88e-16**，`max_evals=25`、seed 7。口径写明「不是因果证据」 |
 | 模型不确定性 | **已具备（有限口径，本轮）** | `model.vote_stats`：64 棵树叶子概率的 std / 5–95 分位 / 极值，写入 `tables/screen_uncertainty.csv` 与 `summary.model_uncertainty`（含阈值 0.05 与命中数）。**口径明确**：这是集成内部分歧，不是置信区间、也未校准。实测 20 个候选最大分歧 0.0265（阈值 0.05，命中 0）。真正的抽样不确定度与共形预测仍未做 |
 | 药效团、Butina 聚类、最大公共子结构 | **已具备（本轮）** | `v3/cheminformatics.py`：Butina 聚类（Morgan r=2/2048，距离阈值 0.4）、rdFMCS 公共子结构（元素+键序、仅完整环、带超时）、RDKit BaseFeatures 药效团家族计数；`screen` 路线实跑 20 个候选 → 9 个簇（最大簇 6、占 30%）、MCS 6 原子覆盖 20/20、特征计数入 `summary.cheminformatics`，明细入 `tables/shortlist_clusters.csv` |
-| UMAP | **未开始** | 无 umap-learn 依赖；化学空间投影用 PCA，并在表与摘要里写明「不是 UMAP / t-SNE」 |
-| LSTM 分子生成 | **未开始** | `grep -ri LSTM v3/*.py` 为空 |
+| UMAP | **已具备（可选依赖，2026-12-03）** | `cheminformatics.chemical_space(projection="umap"|"pca")`：装了 `umap-learn` 走 UMAP（jaccard、n_neighbors 15、min_dist 0.1、seed 0，参数入摘要）；未装则**退回 PCA 并同时记录请求与原因**（`projection.available=false` + 安装命令），轴标签按实际方法生成（`UMAP-1/UMAP-2` 或 `PC1(12.3%)`）。默认仍是 PCA。本机未装 umap-learn，UMAP 分支由注入桩覆盖（3 项测试） |
+| LSTM 分子生成 | **已具备（2026-12-03）** | `v3/generate.py` + `generate` 路线：字符级 SMILES LSTM（词表 41、emb 64、hidden 128、2 层），权重纯数字导出；评估给出**带分母**的有效性/唯一性/新颖性/骨架新颖性/内部多样性，非法结构计入分母；采样后过 Lipinski + PAINS/Brenk + 语料去重。实跑 20 轮（8 线程，T=0.8、300 条）：有效性 **38.3%**（115/300）、唯一性 93.0%、相对语料新颖 85.0%、骨架新颖 58.2%、内部多样性 0.765；归档 6 成员**逐位复算通过**。**不产出任何活性数值**，报告首段即声明 |
 | KNIME 兼容导出 | **已具备（本轮）** | `v3/knime.py`：每个归档写 `knime/columns.json`（逐表逐列推断 `long/double/boolean/string` + 缺失计数 + 推断规则）与 `knime/README.md`（CSV Reader 步骤、ID 列设 String 的原因）；无表格路线写说明而不是空 schema。实测 `egfr_rf` 归档 30 成员，`model_membership` 1606 行、`heldout_score` 缺失 1328（训练行） |
 | 数据卡 / 模型卡 | **已具备（本轮）** | `v3/cards.py`：`egfr_rf` 与 `screen` 每次训练写 `cards/dataset-card.json`、`cards/model-card.json`、`cards/model-card.md`，摘要记两者 SHA-256。卡片固化靶点白名单（只允许 `CHEMBL203`/P00533，未登记靶点拒发卡）、终点定义、12 个描述符顺序、清洗阶段、骨架划分、训练范围、未校准状态与「明确不适用」清单；`external_validation` 缺省写 `not_run_in_this_archive`。实测 `screen` 归档 26 成员含 3 张卡、复算通过；24 项卡片用例 + 1 项路线链路断言 |
 | Smina 引擎 | **已接入；`docking_batch` 亦可选** | `redock` 路线新增 `engine=vina|smina`，服务端校验 `docking.available_engines()`；未安装时任务明确失败并列出已安装引擎，不换引擎冒充。本机只装了 vina，smina 分支经单测（缺引擎报错、选项校验）验证 |
@@ -57,7 +57,8 @@
 | 要求 | 状态 | 说明 |
 |---|---|---|
 | LLM Provider 统一接口（OpenAI / DeepSeek / 本地） | **已具备（本轮）** | `v3/providers.py`：三家预设（DeepSeek / OpenAI / 本地 llama.cpp server），选择顺序固定并可报出；`GET /api/model` 返回 provider/模型/工具权限/预算余额，**不含密钥**。注：三家都走 OpenAI chat-completions 协议，模块里如实写明，不假装三套协议 |
-| 8 个专业角色 Agent | **未开始** | 仍是单一调度调用；本轮只把工具层与 provider 层分开 |
+| 8 个专业角色 Agent | **已具备（2026-12-03）** | `v3/agents.py`：8 个角色（文献/假设/药理/组学/药物设计/结构/实验/审查），每个角色有独立 `allowed_tools`；**发送前过滤工具表、返回后逐条复核**，越权调用抛 `RoleError`；`GET /api/agents` 只读展示权限模型 |
+| 主调度与角色序列 | **已具备（2026-12-03）** | `v3/orchestrator.py`：按路线 + 关键词确定性选角，**每个角色恰好出现一次**（`steps ∪ skipped` 覆盖全部 8 个，各带触发理由）；临床疗效 / 「保证有效」类问题直接拦截并说明原因；`check()` 校验覆盖不变量；审核时把 `role_plan` 写进任务记录，随归档保存。`GET /api/agents/plan` 只读。**说明**：编排目前是确定性规则（可审计、零成本），模型重排/否决尚未接入 |
 | 工具注册表 + JSON Schema + 结构化输出 | **已具备（本轮）** | `v3/toolregistry.py`：注册表 + 权限模型（`read` / `propose`，无 `execute`），schema 由注册表生成；已注册 `describe_routes`（只读，返回真实路线）与 `propose_plan`；未注册工具被拒，非只读工具不得在对话中执行 |
 | 成本与资源预算 | **已具备（本轮）** | 每次调用写 `llm-ledger.jsonl`（provider/模型/purpose/prompt/completion/total/预算余额）；`YCG_LLM_TOKEN_BUDGET` 用尽后拒绝下一次调用；单次上限 `YCG_LLM_MAX_TOKENS` |
 | 任务状态机、暂停/取消、失败恢复 | **已具备** | 任务生命周期与取消有实跑证据 |
@@ -68,10 +69,10 @@
 | 要求 | 状态 | 说明 |
 |---|---|---|
 | 文献关键词检索、PMID/DOI 校验、证据等级 | **已具备** | `v3/rag.py` |
-| 用户上传论文 | **已具备（文本）** | `POST /api/projects/{key}/paper-files`：UTF-8 文本、≤5 MiB、≥40 字符；非 UTF-8（如 PDF 字节）被拒并提示先转文本。PDF 解析未做 |
+| 用户上传论文 | **已具备（文本 + PDF 实跑，2026-12-03）** | `POST /api/projects/{key}/paper-files`：接受 UTF-8 文本或 PDF（按 `%PDF-` 头判定，不做 UTF-8 硬解）；PDF 走 `v3/pdf.py`（pypdf 7.2.0 实装，后端顺序 pypdf → PyPDF2 → pdfminer）。**实跑**：matplotlib 生成的文本 PDF 抽出 125 字符且 `T790M`/`C797S` 原样保留；无文本层 PDF 被拒并提示 OCR；损坏 PDF 返回 422 而非 500；加密 PDF 明确报错。≤5 MiB、≥40 字符 |
 | 文献分段 | **已具备** | `rag_index.split_text`：按段落切分，超长段在句末切，硬切会标记 `hard_cut`；**短段落保留**（一句话可能就是答案） |
 | 词法检索与排序 | **已具备（本轮）** | `rag_index.BM25`：拉丁词 + 中文二元组；`literature` 路线对上传文献出 `tables/passages.csv`（rank/score/chunk_id/source/text）与 `summary.local_literature_index`。实测 1 篇 4 段命中 3 条 |
-| 语义检索（embedding）与重排序 | **未开始** | 无 embedding 模型、无向量库；`method` 与 `note` 明确写「词法检索，不是神经语义检索」 |
+| 语义检索与重排序 | **已具备（LSA，非神经嵌入，2026-12-03）** | `v3/semantic.py`：TF-IDF → TruncatedSVD（LSA）余弦 + BM25，**RRF 排名融合**；每条命中同时给出 `lexical_rank` 与 `semantic_rank`，审核者看得出某条是靠词形还是靠共现命中；段落少于 4 时**自动退化词法并写明原因**；`mode="neural"` 直接拒绝并给出安装/网络原因（本机无 `sentence-transformers`，huggingface.co 探测超时）。`literature` 路线已切到融合排序，报告仍写「不是神经语义检索」 |
 | 撤稿 / 更正状态提示 | **已具备** | `rag.py` 把带 retraction / correction / expression-of-concern 标注的记录归为 `claim_type="retracted"`，`literature.py` 在摘要与报告中单列 `retracted_or_corrected` 计数 |
 | 文献去重 | **已具备（本轮）** | `rag_index.dedupe`：按 DOI → PMID → 归一化标题归并，保留 `merged_from` 来源链并返回合并数；`rag.py` 仍按 PMID 收敛同一响应内的重复引用 |
 
@@ -80,8 +81,8 @@
 | 要求 | 状态 | 说明 |
 |---|---|---|
 | 表达矩阵 QC / PCA / 差异表达 / 火山 / 热图 / GO / KEGG | **已具备** | `omics` 路线实跑 |
-| GSEA | **已具备** | `omics.gsea()`：按差异表的 t 统计量做预排序 GSEA，基因集标签置换 1000 次（seed=7，min_size 5 / max_size 500）；`test_omics_extensions.py` 覆盖。**GSEA 图**仍未实现，只有 `tables/gsea.csv` |
-| 批次效应与协变量处理 | **部分** | 只解析 batch 字段并报告，未做校正 |
+| GSEA | **已具备（含图，2026-12-03）** | `omics.gsea()`：按差异表的 t 统计量做预排序 GSEA，基因集标签置换 1000 次（seed=7，min_size 5 / max_size 500）；`test_omics_extensions.py` 覆盖。**图已补**：`figures.gsea` 读 `tables/gsea.csv` 出 `omics-gsea` 四格式（按 |NES| 取前 15、q≤0.05 高亮），`omics_route` 在有 GSEA 表时才渲染 |
+| 批次效应与协变量处理 | **已具备（位移校正，2026-12-03）** | `omics.batch_center`：位移 = 单元均值 − 该分组跨批次总均值，分组总均值逐位不变（`group_mean_max_shift` 实测 0.0）；分组只出现在一个批次时判为不可分离、原样不动并点名；完全混杂时校正结果与原始数据逐位相同。**不是 ComBat**（无方差/尺度校正、无协变量）。`test_omics_batch.py` 8 项 |
 | 效应量 | **已具备** | `omics._hedges_g`（差异表逐基因）与 `wetlab.hedges_g` / `bootstrap_effect`（Hedges' g + bootstrap 95% CI） |
 
 ### §14 分子结构与计算模拟
@@ -100,8 +101,8 @@
 | 要求 | 状态 | 说明 |
 |---|---|---|
 | 工作台 / 计划审核 / 结果查看 / 下载 | **已具备** | 单页工作台 `main.tsx` |
-| 功能中心划分 | **部分具备（本轮）** | 前端拆出四个入口：**科研工作台**（原有 11 条路线流程）、**文献中心**（Europe PMC 检索 + PMID 核对，走同一审核门禁）、**证据中心**（任务 × 模型 ID × 数据卡/模型卡摘要 × 加性残差 × 科研包下载）、**系统管理**（`GET /api/system`：版本、引擎、Open Babel/PLIP、可选组件、取数策略）。原指令的 12 中心仍未逐一对齐 |
-| React Flow 科研工作流可视化 | **未开始** | 无；当前用路线步骤列表 + 任务状态 |
+| 功能中心划分 | **部分具备（五入口）** | 前端拆出五个入口：**科研工作台**（13 条路线流程）、**科研编排**（React Flow 画布，节点=该路线登记的步骤）、**文献中心**（Europe PMC 检索 + PMID 核对）、**证据中心**（任务 × 模型 ID × 卡片摘要 × 加性残差 × 科研包下载）、**系统管理**（`GET /api/system`）。原指令的 12 中心仍未逐一对齐（论文与成果中心尚未独立成页） |
+| React Flow 科研工作流可视化 | **已具备（2026-12-03）** | `frontend/src/Workflow.tsx`（`@xyflow/react` 13.0.3）：节点取 `GET /api/routes` 登记的步骤，顺序即执行顺序；状态只显示任务级状态并**明写不做步骤级推断**；无路线时显示空态。`npm run build`（tsc --noEmit + vite）通过，产物含该组件 |
 | 系统与模型管理 | **已具备（本轮）** | `GET /api/system` + 前端「系统管理」：Python/包版本、实现文件摘要、已装/支持引擎、Open Babel 与 PLIP 路径、可选组件（openmm/shap/docx/openpyxl）布尔值、离线与缓存策略。**不返回任何密钥**（有测试） |
 | 论文与成果中心 | **部分** | 归档内已有 Word/Excel/图表与 `report.md`；尚无独立中心页 |
 | PPI 节点交互、分子三维交互 | **已具备** | `ScienceViews.tsx`（Cytoscape + 3Dmol） |
@@ -115,10 +116,11 @@
 | Venn | **已具备（本轮）** | `network` 与 `herb_disease` 两条路线新增 `tables/target_sets.csv`（side=drug|disease + gene）；`figures.venn_targets` 从该表重算两侧与交集计数并出 `target-venn` 四格式。实测 `herb_disease` 归档 26 成员、交集 42 个基因、四张图齐备、复算通过 |
 | 化学空间 | **已具备（本轮）** | `figures.chemical_space` 由 `tables/screen_space.csv` 渲染 `screen-chemical-space` 四格式；轴标注 PC1/PC2 解释方差（实测 10.6% / 6.3%），并写明是 PCA 投影 |
 | SHAP 图 | **已具备（本轮）** | `figures.shap_importance` 由 `tables/shap_contributions.csv` 出 `screen-shap` 四格式（各特征平均 |SHAP|，轴标写明是模型算术归因） |
-| GSEA 图、相互作用图 | **未开始** | GSEA 只有 `tables/gsea.csv`；PLIP 未安装 |
+| GSEA 图 | **已具备（2026-12-03）** | `figures.gsea` → `omics-gsea` 四格式；按 \|NES\| 取前 15，q≤0.05 高亮，零线可见；表缺失或全空则不出图 |
+| 相互作用图 | **未开始** | PLIP 未安装；`redock` 在缺失时如实记录不伪造 |
 | RMSD / RMSF / Rg 曲线 | **已具备（本轮）** | `md.py` 逐帧采样 → `tables/frames.csv`；逐残基涨落 → `tables/rmsf.csv`（实测 crambin 46 个 Cα）；`figures_md.py` 出 `md-trajectory` 与 `md-rmsf` 各 4 种格式。面积上界**故意不画时间曲线**（只取决于组成，画出来是直线） |
 | 自由能图 | **未开始** | 仍无充分采样的自由能计算 |
-| 湿实验统计图 | **未开始** | 无 |
+| 湿实验统计图 | **已具备（2026-12-03）** | `v3/figures_wetlab.py` 的 `paired_effect`：左panel 逐样本配对哑铃图、右panel 均值差 + 95% CI（无组间方差时明写 `CI not estimable`）；`GET .../feedback/{token}/figure` 返回 PNG，**只对已审核记录出图**（未审核 409）；数值直接取自归档 result，不重算 |
 
 ## 三、执行顺序（按依赖与 P0 优先级）
 

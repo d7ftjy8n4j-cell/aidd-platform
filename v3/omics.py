@@ -386,37 +386,165 @@ def _hedges_g(a, b):
     return float(d * correction)
 
 
-def batch_center(frame, batches):
-    """Remove an additive per-batch offset, and report exactly what that did.
+def batch_center(frame, batches, groups=None):
+    """Remove an additive per-batch offset without eating the biological contrast.
 
-    This is **not** ComBat: it subtracts each batch's own gene-wise mean, which
-    removes a location shift and leaves scale differences untouched. The name
-    says so, the report says so, and the returned diagnostics let a reader see
-    how much was removed. A batch with fewer than two samples is not centred —
-    subtracting its own mean would erase the signal instead of the shift.
+    Centring each batch on its own mean is only safe when batch and group are
+    independent. If every control sits in batch 1 and every case in batch 2, that
+    subtraction removes the batch shift **and** the group difference — the study
+    then reports nothing, correctly but uselessly.
+
+    So when group labels are supplied the offset is estimated as
+
+        offset(batch, group) = mean(cell) − mean(group over every used batch)
+
+    and subtracted from that cell only. Subtracting the *cell* mean would flatten
+    every group to zero and destroy the contrast this function exists to protect;
+    subtracting the cell mean **minus its own group mean** keeps each group's
+    grand mean exactly where it was and removes only the batch displacement. A
+    cell therefore does not need to hold two replicates — it needs the group to
+    appear in at least two batches, which is what makes the displacement
+    estimable. A group confined to one batch has no cross-batch reference: its
+    offset cannot be separated from the biology, so those samples are left
+    untouched and named in `not_separable_samples`.
+
+    This is still **not** ComBat: no variance/scale correction, no covariates, no
+    empirical-Bayes shrinkage. Confounding is *reported*, not silently "fixed":
+    when a batch holds only one group, no additive correction can separate the
+    two effects, and the diagnostics say exactly that.
     """
     if not batches:
         raise OmicsError("没有批次信息，无法做批次校正")
-    groups = {}
+    columns_by_batch = {}
     for sample, batch in batches.items():
         if sample in frame.columns and batch:
-            groups.setdefault(batch, []).append(sample)
-    usable = {b: cols for b, cols in groups.items() if len(cols) >= 2}
+            columns_by_batch.setdefault(batch, []).append(sample)
+    usable = {b: cols for b, cols in columns_by_batch.items() if len(cols) >= 2}
     if len(usable) < 2:
         raise OmicsError("至少需要两个各含 2 个以上样本的批次")
+
     adjusted = frame.copy()
     removed = {}
-    for batch, cols in usable.items():
-        offset = adjusted[cols].mean(axis=1)
-        adjusted[cols] = adjusted[cols].sub(offset, axis=0)
-        removed[batch] = float(offset.abs().mean())
+    cells = []
+    not_separable = []
+    confounded_batches = []
+
+    group_of = {
+        sample: group
+        for sample, group in (groups or {}).items()
+        if sample in frame.columns and group
+    }
+    overall_groups = sorted({group for group in group_of.values()})
+    in_usable = {sample for cols in usable.values() for sample in cols}
+
+    if not group_of:
+        for batch, samples in sorted(usable.items()):
+            offset = frame[samples].mean(axis=1)
+            adjusted[samples] = frame[samples].sub(offset, axis=0)
+            removed[batch] = float(offset.abs().mean())
+            cells.append(
+                {
+                    "batch": batch,
+                    "group": None,
+                    "n_samples": len(samples),
+                    "corrected": True,
+                    "reference_batches": [batch],
+                }
+            )
+    else:
+        for batch, samples in sorted(usable.items()):
+            present = [
+                group
+                for group in overall_groups
+                if any(group_of.get(sample) == group for sample in samples)
+            ]
+            if len(present) == 1 and len(overall_groups) >= 2:
+                confounded_batches.append(batch)
+            if not present:
+                # The batch exists but none of its samples carry a group label:
+                # there is no cell to estimate, so nothing is subtracted.
+                cells.append(
+                    {
+                        "batch": batch,
+                        "group": None,
+                        "n_samples": len(samples),
+                        "corrected": False,
+                        "reference_batches": [],
+                    }
+                )
+                continue
+            for group in present:
+                members = [s for s in samples if group_of.get(s) == group]
+                reference = [s for s in in_usable if group_of.get(s) == group]
+                reference_batches = sorted(
+                    {batches[s] for s in reference if batches.get(s)}
+                )
+                if len(reference_batches) < 2:
+                    # Only one batch carries this group: the displacement and the
+                    # biology are the same number. Leave the values as measured.
+                    not_separable.extend(members)
+                    cells.append(
+                        {
+                            "batch": batch,
+                            "group": group,
+                            "n_samples": len(members),
+                            "corrected": False,
+                            "reference_batches": reference_batches,
+                        }
+                    )
+                    continue
+                offset = frame[members].mean(axis=1) - frame[reference].mean(axis=1)
+                adjusted[members] = frame[members].sub(offset, axis=0)
+                removed[f"{batch}|{group}"] = float(offset.abs().mean())
+                cells.append(
+                    {
+                        "batch": batch,
+                        "group": group,
+                        "n_samples": len(members),
+                        "corrected": True,
+                        "reference_batches": reference_batches,
+                    }
+                )
+
+    # Audit number: by construction the group grand means must not move. Report
+    # the largest departure instead of asserting it, so a reviewer sees the size
+    # of the error rather than a claim that it is zero.
+    mean_shift = 0.0
+    for group in overall_groups:
+        columns = [
+            s for s in in_usable if group_of.get(s) == group and s not in not_separable
+        ]
+        if len(columns) < 2:
+            continue
+        delta = (adjusted[columns].mean(axis=1) - frame[columns].mean(axis=1)).abs()
+        mean_shift = max(mean_shift, float(delta.max()))
+
     before = float(frame.var(axis=1).mean())
     after = float(adjusted.var(axis=1).mean())
+    mode = "batch_by_group" if group_of else "batch_only"
     return adjusted, {
-        "method": "按批次逐基因减去该批次均值（去加性位置偏移）",
+        "method": (
+            "按批次×分组单元估计位移：单元均值减去该分组跨批次总均值，"
+            "只减位移，分组总均值保持不变"
+            if mode == "batch_by_group"
+            else "按批次逐基因减去该批次均值（未提供分组，无法保护组间对比）"
+        ),
         "not": "不是 ComBat：未做方差/尺度校正，也未使用协变量",
+        "mode": mode,
+        "groups_supplied": bool(group_of),
         "batches_used": {b: len(c) for b, c in sorted(usable.items())},
-        "batches_skipped": sorted(b for b, c in groups.items() if len(c) < 2),
+        "batches_skipped": sorted(b for b, c in columns_by_batch.items() if len(c) < 2),
+        "cells": cells,
+        "confounded": bool(confounded_batches),
+        "confounded_batches": sorted(set(confounded_batches)),
+        "not_separable_samples": sorted(set(not_separable)),
+        "group_mean_max_shift": round(mean_shift, 12),
+        "confounding_note": (
+            "有批次只含单一分组：批次位移与分组差异无法用加性校正分离，"
+            "结果只能作为探索性分析并须在结论中说明；批次内混排样本可解。"
+            if confounded_batches
+            else "各批次均含多个分组，未检测到完全混杂。"
+        ),
         "mean_abs_offset_per_batch": {b: round(v, 6) for b, v in sorted(removed.items())},
         "mean_variance_before": round(before, 6),
         "mean_variance_after": round(after, 6),
