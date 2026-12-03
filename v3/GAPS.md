@@ -37,7 +37,7 @@
 | LSTM 分子生成 | **已具备（2026-12-03）** | `v3/generate.py` + `generate` 路线：字符级 SMILES LSTM（词表 41、emb 64、hidden 128、2 层），权重纯数字导出；评估给出**带分母**的有效性/唯一性/新颖性/骨架新颖性/内部多样性，非法结构计入分母；采样后过 Lipinski + PAINS/Brenk + 语料去重。实跑 20 轮（8 线程，T=0.8、300 条）：有效性 **38.3%**（115/300）、唯一性 93.0%、相对语料新颖 85.0%、骨架新颖 58.2%、内部多样性 0.765；归档 6 成员**逐位复算通过**。**不产出任何活性数值**，报告首段即声明 |
 | KNIME 兼容导出 | **已具备（本轮）** | `v3/knime.py`：每个归档写 `knime/columns.json`（逐表逐列推断 `long/double/boolean/string` + 缺失计数 + 推断规则）与 `knime/README.md`（CSV Reader 步骤、ID 列设 String 的原因）；无表格路线写说明而不是空 schema。实测 `egfr_rf` 归档 30 成员，`model_membership` 1606 行、`heldout_score` 缺失 1328（训练行） |
 | 数据卡 / 模型卡 | **已具备（本轮）** | `v3/cards.py`：`egfr_rf` 与 `screen` 每次训练写 `cards/dataset-card.json`、`cards/model-card.json`、`cards/model-card.md`，摘要记两者 SHA-256。卡片固化靶点白名单（只允许 `CHEMBL203`/P00533，未登记靶点拒发卡）、终点定义、12 个描述符顺序、清洗阶段、骨架划分、训练范围、未校准状态与「明确不适用」清单；`external_validation` 缺省写 `not_run_in_this_archive`。实测 `screen` 归档 26 成员含 3 张卡、复算通过；24 项卡片用例 + 1 项路线链路断言 |
-| Smina 引擎 | **已接入；`docking_batch` 亦可选** | `redock` 路线新增 `engine=vina|smina`，服务端校验 `docking.available_engines()`；未安装时任务明确失败并列出已安装引擎，不换引擎冒充。本机只装了 vina，smina 分支经单测（缺引擎报错、选项校验）验证 |
+| Smina 引擎 | **已接入；实跑待二进制** | `redock` 路线新增 `engine=vina|smina`，服务端校验 `docking.available_engines()`；未安装时任务明确失败并列出已安装引擎，不换引擎冒充。本机只装了 vina；`docking.parity()` 已实现同盒同配体的双引擎对照（顶层姿势重原子 RMSD、原子顺序不符即拒绝、引擎不足即拒绝冒充），7 项测试；**实跑受阻于没有 Windows 构建**（见 BLOCKERS 第 5 条） |
 | PLIP 相互作用分析 | **已具备（实跑）** | `docking.plip_interactions` + `redock` 路线选项；见 §14 与 §18 |
 
 ### §10 数据库服务层

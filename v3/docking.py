@@ -153,6 +153,117 @@ def coordinates(text):
     return rows
 
 
+def _pose_rmsd(atoms_a, atoms_b):
+    """Per-atom RMSD between two poses of the same ligand, in one frame.
+
+    Atom order must agree. Vina and Smina both write the ligand in input order, so
+    it usually does — but "usually" is not a reason to line up atoms by index when
+    the names disagree, because that silently reports a number for two different
+    atoms. When the sequences differ the comparison is refused instead.
+    """
+    if len(atoms_a) != len(atoms_b):
+        raise DockingError(
+            f"两个姿势的重原子数不同（{len(atoms_a)} vs {len(atoms_b)}），无法逐个比较"
+        )
+    names_a = [atom[3] for atom in atoms_a]
+    names_b = [atom[3] for atom in atoms_b]
+    if names_a != names_b:
+        first = next(
+            (i for i, (x, y) in enumerate(zip(names_a, names_b)) if x != y), 0
+        )
+        raise DockingError(
+            "两个姿势的原子顺序不一致（第 "
+            f"{first + 1} 个原子：{names_a[first]} vs {names_b[first]}），"
+            "按顺序比较会给出错误的 RMSD"
+        )
+    total = 0.0
+    for a, b in zip(atoms_a, atoms_b):
+        total += (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2
+    return math.sqrt(total / len(atoms_a))
+
+
+def parity(receptor, ligand, settings, *, engines=None,
+           receptor_format="pdb", ligand_format="sdf"):
+    """Run two engines on the same receptor and ligand, and compare the poses.
+
+    The question this answers is **not** "which score is lower" — the scoring
+    functions are different, so their numbers are not on one scale and the module
+    says so in the report. The question is whether two scoring functions land on
+    the same binding mode: the top pose of each run is compared by heavy-atom RMSD
+    in the receptor frame.
+
+    Refuses unless two engines are actually installed. Running one engine twice
+    would produce a table of zeros that looks like agreement.
+    """
+    from itertools import combinations
+
+    installed = available_engines()
+    wanted = list(engines or ENGINES)
+    present = [name for name in wanted if name in installed]
+    if len(present) < 2:
+        raise DockingError(
+            "引擎一致性对照需要两个已安装引擎；当前已安装："
+            f"{', '.join(sorted(installed)) or '无'}。"
+            "平台不会用同一个引擎跑两遍冒充两套评分函数。"
+        )
+
+    runs = {}
+    for name in present:
+        result = dock(
+            receptor, ligand, settings, engine=name,
+            receptor_format=receptor_format, ligand_format=ligand_format,
+        )
+        with ZipFile(BytesIO(result["archive"])) as z:
+            raw = z.read("docking/poses.pdbqt")
+        models = read_poses(raw)
+        runs[name] = {
+            "n_poses": len(models),
+            "best_score_kcal_mol": models[0]["score_kcal_mol"],
+            "top_atoms": models[0]["atoms"],
+            "engine_version": (
+                result["info"].get("vina_version")
+                if name == "vina"
+                else (result.get("record") or {}).get("engine_version", "")
+            ),
+        }
+
+    comparisons = []
+    for left, right in combinations(present, 2):
+        comparisons.append(
+            {
+                "a": left,
+                "b": right,
+                "top_pose_rmsd_A": round(
+                    _pose_rmsd(runs[left]["top_atoms"], runs[right]["top_atoms"]), 4
+                ),
+                "score_delta_kcal_mol": round(
+                    runs[right]["best_score_kcal_mol"]
+                    - runs[left]["best_score_kcal_mol"],
+                    4,
+                ),
+            }
+        )
+
+    return {
+        "schema": "ycg.engine-parity.v1",
+        "engines": present,
+        "runs": {
+            name: {
+                "n_poses": item["n_poses"],
+                "best_score_kcal_mol": item["best_score_kcal_mol"],
+                "engine_version": item["engine_version"],
+            }
+            for name, item in runs.items()
+        },
+        "comparisons": comparisons,
+        "note": (
+            "不同引擎的评分函数不同，分数不可互相比较；本表只回答"
+            "「两套评分函数是否找到同一结合模式」（顶层姿势重原子 RMSD，同一受体坐标系）。"
+            "单个受体/配体案例的结果不能推广到其他体系。"
+        ),
+    }
+
+
 def read_poses(raw):
     """Parse the engine's pose output.
 
