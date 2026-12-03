@@ -32,15 +32,19 @@ MARKERS = {
     "metal_complex": "*",
 }
 
+#: English labels on purpose: this machine's matplotlib has no CJK font, so a
+#: Chinese label would render as empty boxes — an unreadable figure is worse than
+#: an English one, and every other figure in the studio already labels axes in
+#: English.
 LABELS = {
-    "hydrophobic": "疏水接触",
-    "hbond": "氢键",
-    "water_bridge": "水桥",
-    "salt_bridge": "盐桥",
-    "pi_stacking": "π-堆积",
-    "pi_cation": "π-阳离子",
-    "halogen_bond": "卤键",
-    "metal_complex": "金属配位",
+    "hydrophobic": "hydrophobic",
+    "hbond": "H-bond",
+    "water_bridge": "water bridge",
+    "salt_bridge": "salt bridge",
+    "pi_stacking": "pi-stacking",
+    "pi_cation": "pi-cation",
+    "halogen_bond": "halogen bond",
+    "metal_complex": "metal complex",
 }
 
 #: Fixed colour per class, drawn from the studio palette rather than a gradient:
@@ -138,11 +142,11 @@ def interaction_map(rows, *, stem: str = "docking-interactions"):
     )
     axis.set_ylabel("reported distance (Å)")
     axis.set_xlim(-0.6, len(residues) - 0.4)
-    counts = "、".join(
+    counts = ", ".join(
         f"{LABELS.get(kind, kind)} {sum(1 for i in prepared if i['type'] == kind)}"
         for kind in kinds
     )
-    axis.set_title(f"PLIP 相互作用（{len(prepared)} 条）：{counts}", fontsize=7)
+    axis.set_title(f"PLIP interactions ({len(prepared)}): {counts}", fontsize=7)
     axis.axhline(0, color=figures.PALETTE["grid"], linewidth=0.6)
     if without:
         axis.axhline(band + 0.45, color=figures.PALETTE["grid"], linewidth=0.5,
@@ -160,7 +164,7 @@ def interaction_map(rows, *, stem: str = "docking-interactions"):
     axis.text(
         0.0,
         -0.42,
-        "几何判据来自 PLIP，描述该静态结构；不是结合强度。",
+        "Geometric criteria from PLIP for this static structure; not a binding affinity.",
         transform=axis.transAxes,
         fontsize=5,
         color=figures.PALETTE["muted"],

@@ -124,3 +124,66 @@ def test_figure_requires_a_reviewed_record(tmp_path, monkeypatch):
 
     # a token from another project must not resolve
     assert client.get(path.replace(key, "unrelated") + "/figure").status_code == 404
+
+    # the dose panel is a different picture, and this record has no dose series
+    assert client.get(path + "/figure?kind=dose").status_code == 422
+    assert client.get(path + "/figure?kind=bogus").status_code == 422
+
+
+# ------------------------------------------------------- dose-response panel
+
+DOSE_RESULT = {
+    "unit": "fold",
+    "dose_curve": [
+        {"condition": "drug", "dose": 0.1, "mean": 4.0, "n": 1},
+        {"condition": "drug", "dose": 1.0, "mean": 13.9, "n": 1},
+        {"condition": "drug", "dose": 10.0, "mean": 50.0, "n": 1},
+        {"condition": "drug", "dose": 100.0, "mean": 86.1, "n": 1},
+        {"condition": "drug", "dose": 1000.0, "mean": 96.1, "n": 1},
+    ],
+    "dose_response": {
+        "drug": {
+            "bottom": 0.0, "top": 100.0, "ec50": 10.0, "hill": 2.0,
+            "ec50_ci95": [7.5, 13.4], "r_squared": 0.999,
+            "dose_range": [0.1, 1000.0], "n_points": 5,
+            "bootstrap": {"method": "x", "requested": 200, "successful": 190, "seed": 7},
+        }
+    },
+    "dose_response_failures": {"vehicle": "各浓度响应完全一致，曲线不可辨识"},
+}
+
+
+def test_dose_figure_is_emitted_in_four_formats():
+    emitted = figures_wetlab.dose_response(DOSE_RESULT)
+    assert set(emitted) == {
+        "figures/wetlab-dose-response.svg",
+        "figures/wetlab-dose-response.pdf",
+        "figures/wetlab-dose-response.tiff",
+        "figures/wetlab-dose-response.png",
+    }
+    assert emitted["figures/wetlab-dose-response.png"].startswith(b"\x89PNG")
+
+
+def test_dose_figure_labels_the_interval_and_the_failure():
+    svg = figures_wetlab.dose_response(DOSE_RESULT)["figures/wetlab-dose-response.svg"]
+    # Labels are ASCII: this environment's matplotlib has no CJK font, so a
+    # Chinese label would come out as empty boxes.
+    assert b"EC50=10" in svg
+    assert b"7.5" in svg and b"13.4" in svg
+    assert b"not fitted" in svg and b"vehicle" in svg
+
+
+def test_dose_figure_says_so_when_there_is_no_interval():
+    without = {
+        **DOSE_RESULT,
+        "dose_response": {
+            "drug": {**DOSE_RESULT["dose_response"]["drug"], "ec50_ci95": None}
+        },
+    }
+    svg = figures_wetlab.dose_response(without)["figures/wetlab-dose-response.svg"]
+    assert b"no interval" in svg
+
+
+def test_dose_figure_refuses_a_result_without_a_series():
+    with pytest.raises(ValueError, match="没有剂量序列"):
+        figures_wetlab.dose_response({"dose_curve": []})
