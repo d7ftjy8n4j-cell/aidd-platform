@@ -85,9 +85,10 @@ PDF 按 `%PDF-` 魔数走 `v3/pdf.py`（实装 pypdf 7.2.0，后端顺序 pypdf 
 ## 前端五个入口
 `科研工作台`（13 条路线流程与审核门禁）、`科研编排`（React Flow 画布：节点=该路线登记的步骤，
 状态只显示任务级状态并明写不做步骤级推断）、`文献中心`（Europe PMC 检索 → PMID 核对 → 题录表，
-仍走同一审核流程）、`证据中心`（任务 × 模型 ID × 数据卡/模型卡摘要 × 加性残差 × 科研包下载）、
-`系统管理`（`GET /api/system`：版本、实现摘要、引擎、Open Babel/PLIP、可选组件、取数策略）。
-系统接口只报「有/没有」，不返回任何密钥。
+仍走同一审核流程）、`论文与成果`（归档索引 → 图表内联预览 / 数据表行数 / 报告与科研包下载，
+全部来自 `GET .../artifacts` 与 `.../artifact?path=`）、`证据中心`（任务 × 模型 ID × 数据卡/模型卡摘要
+× 加性残差 × 科研包下载）、`系统管理`（`GET /api/system`：版本、实现摘要、引擎、Open Babel/PLIP、
+可选组件、取数策略）。系统接口只报「有/没有」，不返回任何密钥。
 
 ## 容器化
 
@@ -132,7 +133,9 @@ docker compose up --build              # api + worker，共享 studio-data 卷
 
 ```bash
 # V3（需要 conda ycg-v3 与 v3.bootstrap）
-python -m pytest v3/tests -q                       # 752 passed, 3 skipped
+python -m pytest v3/tests -q                       # 全量，含联网用例
+python -m pytest v3/tests -q -m "not network"      # 不联网，确定性
+YCG_OFFLINE=1 python -m pytest v3/tests -q         # 断网机器：联网用例自动跳过并注明原因
 
 # Pharm-Lab（独立仓库，需 matplotlib-venn / pyvis）
 cd ../pharm-lab && python -m unittest discover -s tests   # 13 tests, skipped=2
@@ -140,6 +143,9 @@ cd ../pharm-lab && python -m unittest discover -s tests   # 13 tests, skipped=2
 # 压力/容量（需运行中的服务）
 python v3/tests/stress_probe.py http://127.0.0.1:8000
 ```
+
+`v3/tests/conftest.py` 登记了 `network` 标记，清单只有一处（`NETWORK_MODULES`）：
+只有真正打第三方服务的用例才在表内，加一个模块是有意的动作。这样一次超时不会被当成回归。
 
 生命周期用例在 `test_studio.py`（`test_review_and_cancel`、`test_interrupted_worker_can_resubmit`）
 与 `test_hardening.py`（`test_second_approval_while_a_task_is_active_is_refused`）；

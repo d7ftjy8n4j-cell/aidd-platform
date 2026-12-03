@@ -1,5 +1,22 @@
 # V3.0 P0 首轮
 
+## 验证可确定性：把唯一的联网用例标出来 · 第四十四轮（2026-12-03）
+
+同一份代码，全量套件连跑两次都在 `test_identity_route` 上失败：一次是 ChEMBL 90 s 超时×3，
+一次是 HTTPError；两次单独重跑都在 8 s 内通过。这是上游可用性问题，不是回归——但"重跑就好了"
+不能当结论写进台账，否则下一个人看到的仍是红的。
+
+做法是给联网面**建一份清单**，而不是撒装饰器：`v3/tests/conftest.py` 的 `NETWORK_MODULES`
+现在只有一个成员（`test_identity_route.py`，它跑身份路线，实连 ChEMBL/UniProt/Open Targets）。
+`pytest_collection_modifyitems` 依清单打 `network` 标记，并支持：
+
+- `-m "not network"` → 不联网，确定性跑法（本轮 **795 passed, 3 skipped, 1 deselected**）；
+- `YCG_OFFLINE=1` → 自动跳过并写明「YCG_OFFLINE=1：跳过联网用例」，断网机器不会把网络故障
+  报成缺陷。
+
+台账口径不变：全量（含联网）仍是主口径，联网失败**不当作通过项**采信——`docs/GATES.md`
+同时列出两种跑法的原始输出与失败原因，让读的人自己判断。
+
 ## 剂量-响应：把「拟合成功」与「可辨识」分开 · 第四十三轮（2026-12-03）
 
 `W-01` 要 4PL + CI。4PL 早就有，缺的是**区间**和**失败原因**，而这两样恰好是审稿人问的。
