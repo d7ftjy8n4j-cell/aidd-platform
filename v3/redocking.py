@@ -278,6 +278,9 @@ def calculate(sources, options, progress, encoded, captures=None):
             summary["interactions"] = docking.plip_interactions(
                 sources["receptor.pdb"][0], ligand_pdb, folder
             )
+        block = summary["interactions"]
+        if block["available"]:
+            _archive_plip(block, out, captures)
     out["summary.json"] = encoded(summary)
     engine_note = "、".join(sorted(installed)) or "无"
     plip_note = ""
@@ -309,6 +312,47 @@ def calculate(sources, options, progress, encoded, captures=None):
     ho.attach_levels(out, doc)
     out["handoff.json"] = encoded(doc)
     return out
+
+
+PLIP_COLUMNS = ("type", "restype", "resnr", "reschain")
+
+
+def _archive_plip(block, out, captures):
+    """Put the PLIP table, its raw report and its figure into the archive.
+
+    The report text is evidence, not a summary field: it leaves the summary (so
+    ``summary.json`` stays small) and lands in ``plip/report.txt`` so the table can
+    be checked against what PLIP actually printed.
+    """
+    out["plip/report.txt"] = block.pop("report", "").encode()
+    out["tables/plip_interactions.csv"] = _plip_csv(block["interactions"]).encode()
+    if captures is not None and block["interactions"]:
+        from v3 import figures_plip
+
+        captures.update(figures_plip.interaction_map(block["interactions"]))
+
+
+def _plip_csv(rows):
+    """Serialise the PLIP table with a stable column order.
+
+    PLIP's columns differ per interaction class (a hydrogen bond has donor and
+    acceptor metadata, a hydrophobic contact does not). The union is written with
+    the class and residue first, so a spreadsheet sorts sensibly and the extra
+    columns simply stay empty where a class does not define them.
+    """
+    import csv
+    import io
+
+    extra = sorted({key for row in rows for key in row} - set(PLIP_COLUMNS))
+    buffer = io.StringIO()
+    writer = csv.DictWriter(
+        buffer, fieldnames=list(PLIP_COLUMNS) + extra, extrasaction="ignore",
+        lineterminator="\n",
+    )
+    writer.writeheader()
+    for row in rows:
+        writer.writerow({key: row.get(key, "") for key in writer.fieldnames})
+    return buffer.getvalue()
 
 
 def redock_handoff(outputs, summary, rows):

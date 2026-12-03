@@ -24,6 +24,15 @@ torch 才能复现浮点级一致的分数。依赖版本与设备（`device: cp
 旧教学模块 `utils/teach_lab.py` 的 GNN 实现未被 V3 调用。
 https://github.com/pytorch/pytorch · https://github.com/pyg-team/pytorch_geometric
 
+**蛋白-配体相互作用（本轮新增）。** PLIP 3.0.1（PharmAI，GPL-2.0；许可证以发行人
+`plip` 包的 LICENSE 为准）以**独立可执行文件**方式调用：平台只写输入 PDB、读它输出的
+`complex_report.txt`，不导入其源码、不修改、不再分发。因此它的许可不会传染到本仓库，
+但**若将来把 PLIP 打进容器镜像再对外分发**，需要在镜像的 NOTICE 中附带其许可证并确认
+GPL-2.0 的分发义务——这一条尚未由权利人确认，记在此处而不是当作已解决。
+安装注意：本机内网索引没有该包，用官方源安装；Windows 下 `<prefix>/Library/bin` 必须排在
+PATH 前，否则 Open Babel 绑定会加载到不注册 PDB 格式的 DLL。
+https://github.com/pharmai/plip
+
 **科研编排画布（本轮新增）。** `@xyflow/react` 13.0.3（React Flow，MIT）用于 `frontend/src/Workflow.tsx`
 的节点画布；节点数据全部来自 `GET /api/routes` 的登记步骤，前端不硬编码步骤或状态。
 许可为 MIT，未修改上游源码。https://github.com/xyflow/xyflow

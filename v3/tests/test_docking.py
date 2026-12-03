@@ -8,6 +8,8 @@ runtime.
 """
 
 import shutil
+import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -187,7 +189,7 @@ def test_batch_states_the_engine_and_its_limits(monkeypatch):
 
 
 def test_plip_reports_its_absence_instead_of_faking(tmp_path, monkeypatch):
-    monkeypatch.setattr(docking.shutil, "which", lambda name: None)
+    monkeypatch.setattr(docking, "resolve_plip", lambda: None)
     result = docking.plip_interactions(b"receptor", b"ligand", tmp_path)
     assert result["available"] is False
     assert "未安装 PLIP" in result["reason"]
@@ -196,7 +198,7 @@ def test_plip_reports_its_absence_instead_of_faking(tmp_path, monkeypatch):
 
 
 def test_plip_reports_a_failure_instead_of_faking(tmp_path, monkeypatch):
-    monkeypatch.setattr(docking.shutil, "which", lambda name: "/usr/bin/plip")
+    monkeypatch.setattr(docking, "resolve_plip", lambda: "/usr/bin/plip")
 
     def fake_run(command, **kwargs):
         class Proc:
@@ -206,10 +208,118 @@ def test_plip_reports_a_failure_instead_of_faking(tmp_path, monkeypatch):
         return Proc()
 
     monkeypatch.setattr(docking.subprocess, "run", fake_run)
-    result = docking.plip_interactions(b"receptor", b"ligand", tmp_path)
+    receptor = (
+        "ATOM      1  N   MET A   1       0.000   0.000   0.000  1.00  0.00           N\n"
+    )
+    ligand = (
+        "HETATM    1  C1  LIG     1       1.000   0.000   0.000  1.00  0.00           C\n"
+    )
+    result = docking.plip_interactions(receptor.encode(), ligand.encode(), tmp_path)
     assert result["available"] is False
     assert "退出码" in result["reason"]
     assert result["interactions"] == []
+    assert "plip exploded" in result["log"]
+
+
+def test_plip_refuses_inputs_that_hold_no_atoms(tmp_path, monkeypatch):
+    """A file with no ATOM records is a caller bug, not "no interactions"."""
+    monkeypatch.setattr(docking, "resolve_plip", lambda: "/usr/bin/plip")
+    empty_receptor = docking.plip_interactions(
+        b"HEADER    nothing here\n", b"ATOM      1  N   MET A   1       0.000   0.000   0.000\n", tmp_path
+    )
+    assert empty_receptor["available"] is False
+    assert "没有 ATOM 记录" in empty_receptor["reason"]
+    empty_ligand = docking.plip_interactions(
+        b"ATOM      1  N   MET A   1       0.000   0.000   0.000\n", b"REMARK only\n", tmp_path
+    )
+    assert empty_ligand["available"] is False
+    assert "没有原子记录" in empty_ligand["reason"]
+
+
+def test_the_ligand_rewrite_keeps_the_coordinates_in_their_columns():
+    """PDB coordinates start at column 31; a one-character slip moves the ligand."""
+    source = (
+        "HETATM    5  C1  QUE A 400     -26.730   4.750  11.084  1.00  0.00           C\n"
+    )
+    (line,) = docking._ligand_as_hetatm(source)
+    assert line[:6] == "HETATM"
+    assert line[17:20] == "LIG"
+    assert line[21] == "Z"
+    assert line[22:26] == "   1"
+    assert float(line[30:38]) == -26.730
+    assert float(line[38:46]) == 4.750
+    assert float(line[46:54]) == 11.084
+    assert line[76:78].strip() == "C"
+
+
+def test_the_protein_keeps_atoms_and_drops_every_other_ligand():
+    receptor = (
+        "HEADER    KINASE\n"
+        "ATOM      1  N   MET A   1       0.000   0.000   0.000\n"
+        "HETATM    2  C1  QUE A 400       1.000   0.000   0.000\n"
+        "HETATM    3  O   HOH A 501       2.000   0.000   0.000\n"
+        "TER\n"
+    )
+    kept, dropped = docking._protein_only(receptor)
+    assert kept == [
+        "ATOM      1  N   MET A   1       0.000   0.000   0.000",
+        "TER",
+    ]
+    assert dropped == 2, "the co-crystal ligand and the water are both HETATM"
+
+
+def test_the_report_parser_reads_classes_and_distances():
+    report = (
+        "Created on 2026/12/03 using PLIP v3.0.1\n"
+        "\n"
+        "**Hydrophobic Interactions**\n"
+        "+-------+---------+\n"
+        "| RESNR | RESTYPE | DIST |\n"
+        "+=======+=========+======+\n"
+        "| 19    | LEU     | 3.69 |\n"
+        "| 27    | VAL     | 3.91 |\n"
+        "+-------+---------+------+\n"
+        "\n"
+        "**Hydrogen Bonds**\n"
+        "| RESNR | RESTYPE | DIST_D-A |\n"
+        "| 42    | LYS     | 2.81 |\n"
+        "\n"
+        "**Something New**\n"
+        "| RESNR | RESTYPE |\n"
+        "| 7     | GLY     |\n"
+    )
+    rows, unknown = docking._parse_plip_report(report)
+    assert [row["type"] for row in rows] == [
+        "hydrophobic", "hydrophobic", "hbond", "something new",
+    ]
+    assert rows[0]["dist"] == "3.69"
+    assert rows[2]["dist_d-a"] == "2.81"
+    assert unknown == ["something new"], "an unknown class is kept, not dropped"
+
+
+@pytest.mark.skipif(not docking.resolve_plip(), reason="PLIP is not installed")
+def test_plip_runs_for_real_on_a_small_complex():
+    """A real PLIP run on a synthetic two-atom contact; skipped when absent."""
+    receptor = "".join(
+        f"ATOM  {i:5d}  CA  ALA A{i:4d}    {0.0:8.3f}{0.0:8.3f}{i * 3.8:8.3f}"
+        "  1.00  0.00           C\n"
+        for i in range(1, 12)
+    )
+    ligand = (
+        "HETATM    1  C1  LIG     1       2.100   0.000   0.000  1.00  0.00           C\n"
+        "HETATM    2  O1  LIG     1       2.900   1.400   0.000  1.00  0.00           O\n"
+    )
+    with tempfile.TemporaryDirectory() as folder:
+        result = docking.plip_interactions(
+            receptor.encode(), ligand.encode(), folder
+        )
+        report = Path(folder) / "plip" / "complex_report.txt"
+        assert report.is_file(), result.get("reason")
+    assert result["available"] is True, result.get("reason")
+    assert result["version"] == "3.0.1"
+    assert result["ligand_label"] == "LIG:Z:1"
+    assert result["receptor_hetatm_dropped"] == 0
+    assert result["n_interactions"] == len(result["interactions"])
 
 
 # ------------------------------------------------------------- with engines

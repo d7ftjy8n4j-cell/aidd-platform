@@ -33,3 +33,12 @@ pypdf==7.2.0
 # 缺失时两条路线在入口处失败并给出安装命令，不退回随机基线。
 torch==2.5.1
 torch-geometric==2.8.1
+
+# 蛋白-配体相互作用（v3/docking.py::plip_interactions，redock 路线 plip=true 时）。
+# 以独立可执行文件调用，不做进程内导入。安装要点：
+#   1) 本机内网索引无此包，必须走官方源：pip install -i https://pypi.org/simple plip
+#   2) Windows 下 <prefix>/Library/bin 需排在 PATH 前，否则 Open Babel 绑定加载到
+#      不注册 PDB 格式的 DLL，运行时报 "pdb is not a recognised Open Babel format"。
+#      平台在 resolve_plip() 里自行前置该目录，不依赖外部 PATH 配置。
+# 缺失时 redock 如实记录「未安装 PLIP」，相互作用表与图都不生成。
+plip==3.0.1

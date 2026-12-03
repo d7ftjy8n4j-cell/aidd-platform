@@ -1,5 +1,46 @@
 # V3.0 P0 首轮
 
+## PLIP 真跑：两处「装了也跑不通」的坑 · 第四十二轮（2026-12-03）
+
+`S-04` 要求「装了→真实相互作用表+图；没装→如实记录」。此前 PLIP 只在单测里被 mock
+过，真装上以后一次都跑不出结果。这次装上 `plip 3.0.1`，把三件事依次修掉。
+
+**坑一：内网索引没有这个包。** `pip install plip` 返回 `from versions: none`，与第三十四轮
+装 `pypdf` 时同因，走官方源 `-i https://pypi.org/simple` 装成。
+
+**坑二：argv 一直是错的。** 原代码写 `plip -x receptor.pdb -y ligand.pdb -o .`，
+但 PLIP 3.x 里 `-x` 是「生成 XML 报告」、`-y` 是「生成 PyMOL 会话」的开关，输入文件要用
+`-f`。也就是说旧写法把两个开关当成了文件名——**只要 PLIP 存在就必然失败**，而 mock 测试
+掩盖了这一点（mock 不看参数语义）。改成 `-f complex.pdb -o plip -t --nopdbcanmap
+--maxthreads 1`，并把受体与配体合并成一个复合物文件。
+
+**坑三：Windows 上 Open Babel 绑定加载到「哑」DLL。** 直接跑报
+`pdb is not a recognised Open Babel format`。原因是 python 绑定按 PATH 顺序解析
+`openbabel-3.dll`，而不在 PATH 前的那个副本没有格式插件（`SetInFormat('pdb')` 返回
+False，`pdbqt` 却 True——这个不对称是定位的关键）。`resolve_plip()` 现在自己把
+`<prefix>/Library/bin` 与 `<prefix>/Scripts` 前置，不依赖用户的外部 PATH。
+
+**还有一处真 bug 是我自己写出来的**：把配体重写为 `LIG:Z:1` 时用字符串拼接
+（`"HETATM" + serial + atom + ...`），PDB 坐标从第 31 列起，任何一处少一个字符都会让
+整个配体平移。第一版就是这样报出 0 条相互作用——不是 PLIP 没找到，是配体被挪走了。
+改为按列切片覆盖（`chars[17:20] = "LIG"` 这样），并有专门用例断言坐标列的浮点值不变。
+
+数据取舍写进摘要，不藏在代码里：受体只保留 `ATOM`/`TER`，共晶配体与水作为 `HETATM`
+被剥离并计入 `receptor_hetatm_dropped`（5AUW 为 281 条）——否则口袋里会有两个配体，
+"这条相互作用属于谁"就说不清了。
+
+实跑 5AUW 链 A / QUE：**16 条相互作用**（疏水 7、氢键 9），归档新增
+`tables/plip_interactions.csv`（按类合并列，类名与残基在前）、`plip/report.txt`（PLIP 原文，
+留作证据而不是塞进 summary）与 `figures/docking-interactions.{svg,png,pdf,tiff}`。
+重原子 RMSD 仍是 0.7403 Å，与第三十三轮记录一致。
+
+新增图 `figures_plip.interaction_map`：一残基一列、纵轴为 PLIP 报告的距离、颜色与形状各
+表示类别；不报距离的类别画在下方独立带并注明，不摆假高度。图注写明「几何判据来自 PLIP，
+不是结合强度」。
+
+测试：`test_figures_plip.py` 9 项（含真跑 PLIP 一项，未装则跳过）+ `test_docking.py`
+新增 5 项（argv 语义、空输入拒绝、列切片保坐标、蛋白剥离、报告解析）。全量见 STATE。
+
 ## 论文与成果中心：先能读，才谈导出 · 第四十一轮（2026-12-03）
 
 `P-01` 要的是「归档列表 → 图表/Word/Excel/科研包下载」。归档早就有了，缺的是**能读的入口**：

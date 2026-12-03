@@ -38,7 +38,7 @@
 | KNIME 兼容导出 | **已具备（本轮）** | `v3/knime.py`：每个归档写 `knime/columns.json`（逐表逐列推断 `long/double/boolean/string` + 缺失计数 + 推断规则）与 `knime/README.md`（CSV Reader 步骤、ID 列设 String 的原因）；无表格路线写说明而不是空 schema。实测 `egfr_rf` 归档 30 成员，`model_membership` 1606 行、`heldout_score` 缺失 1328（训练行） |
 | 数据卡 / 模型卡 | **已具备（本轮）** | `v3/cards.py`：`egfr_rf` 与 `screen` 每次训练写 `cards/dataset-card.json`、`cards/model-card.json`、`cards/model-card.md`，摘要记两者 SHA-256。卡片固化靶点白名单（只允许 `CHEMBL203`/P00533，未登记靶点拒发卡）、终点定义、12 个描述符顺序、清洗阶段、骨架划分、训练范围、未校准状态与「明确不适用」清单；`external_validation` 缺省写 `not_run_in_this_archive`。实测 `screen` 归档 26 成员含 3 张卡、复算通过；24 项卡片用例 + 1 项路线链路断言 |
 | Smina 引擎 | **已接入；`docking_batch` 亦可选** | `redock` 路线新增 `engine=vina|smina`，服务端校验 `docking.available_engines()`；未安装时任务明确失败并列出已安装引擎，不换引擎冒充。本机只装了 vina，smina 分支经单测（缺引擎报错、选项校验）验证 |
-| PLIP 相互作用分析 | **已实现，未接入路线** | `docking.plip_interactions`，未安装时如实报「未安装 PLIP」而非伪造；有 2 项测试；同样没有路线调用 |
+| PLIP 相互作用分析 | **已具备（实跑）** | `docking.plip_interactions` + `redock` 路线选项；见 §14 与 §18 |
 
 ### §10 数据库服务层
 
@@ -92,7 +92,7 @@
 | 单分子对接（Vina）、口袋确认、重对接 RMSD | **已具备** | `redock` 路线实跑，最佳重原子 RMSD 0.7389 Å |
 | Smina 统一引擎接口 | **已实现，未接入** | 见上；`available_engines()` 会如实报告哪些引擎已安装 |
 | 批量虚拟筛选 | **已具备（本轮）** | `docking_batch` 路线：上传受体 + 配体库（SDF 或 SMILES），研究者给 center/size/chain，`docking.batch_screen` 并发 2、上限 64、失败隔离；实跑 5AUW + 3 配体 Vina 3/3 成功并复算通过 |
-| PLIP 蛋白-配体相互作用 | **已接入（本轮）** | `redock` 选项 `plip=true` 时用共晶配体作对照；本机未装 PLIP，实测记录「未获得（服务器未安装 PLIP…）；姿势与分数仍然可用；相互作用表缺失且不伪造」 |
+| PLIP 蛋白-配体相互作用 | **已具备（实跑，2026-12-03）** | `redock` 选项 `plip=true`：受体只保留蛋白 ATOM（共晶配体与水的 HETATM 计数入 `receptor_hetatm_dropped`，实测 281），配体重写为 `LIG:Z:1` 并按**列切片**改写（PDB 坐标从第 31 列起，拼接式改写会整体移位）；`plip -f complex.pdb -o plip -t --nopdbcanmap --maxthreads 1`。实跑 5AUW/QUE：16 条（疏水 7、氢键 9）。归档写入 `tables/plip_interactions.csv`、`plip/report.txt` 与 `figures/docking-interactions.*` 四格式。**Windows 要点**：`<prefix>/Library/bin` 必须排在 PATH 前，否则 Open Babel 绑定加载到不注册 PDB 的 DLL，报 `pdb is not a recognised Open Babel format` |
 | 批量虚拟筛选 | **已具备（本轮）** | 见上；Smina 分支仍只有单测（本机只装 Vina），装后可切换 |
 | 分子动力学 | **已具备（apo）** | 见 §09 与 STATE；不含配体、声明为环境相关复现 |
 
@@ -117,7 +117,7 @@
 | 化学空间 | **已具备（本轮）** | `figures.chemical_space` 由 `tables/screen_space.csv` 渲染 `screen-chemical-space` 四格式；轴标注 PC1/PC2 解释方差（实测 10.6% / 6.3%），并写明是 PCA 投影 |
 | SHAP 图 | **已具备（本轮）** | `figures.shap_importance` 由 `tables/shap_contributions.csv` 出 `screen-shap` 四格式（各特征平均 |SHAP|，轴标写明是模型算术归因） |
 | GSEA 图 | **已具备（2026-12-03）** | `figures.gsea` → `omics-gsea` 四格式；按 \|NES\| 取前 15，q≤0.05 高亮，零线可见；表缺失或全空则不出图 |
-| 相互作用图 | **未开始** | PLIP 未安装；`redock` 在缺失时如实记录不伪造 |
+| 相互作用图 | **已具备（2026-12-03）** | `v3/figures_plip.py::interaction_map`：每个残基一行、纵轴为 PLIP 报告的距离（Å）、颜色与形状各表示交互类别；某类别不报距离时画在图下方的独立带并注明 `no distance reported`，不摆假高度也不静默丢弃。图注写明「几何判据来自 PLIP，不是结合强度」。表为空则不出图 |
 | RMSD / RMSF / Rg 曲线 | **已具备（本轮）** | `md.py` 逐帧采样 → `tables/frames.csv`；逐残基涨落 → `tables/rmsf.csv`（实测 crambin 46 个 Cα）；`figures_md.py` 出 `md-trajectory` 与 `md-rmsf` 各 4 种格式。面积上界**故意不画时间曲线**（只取决于组成，画出来是直线） |
 | 自由能图 | **未开始** | 仍无充分采样的自由能计算 |
 | 湿实验统计图 | **已具备（2026-12-03）** | `v3/figures_wetlab.py` 的 `paired_effect`：左panel 逐样本配对哑铃图、右panel 均值差 + 95% CI（无组间方差时明写 `CI not estimable`）；`GET .../feedback/{token}/figure` 返回 PNG，**只对已审核记录出图**（未审核 409）；数值直接取自归档 result，不重算 |

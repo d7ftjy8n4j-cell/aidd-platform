@@ -261,7 +261,7 @@ def system():
             "supported": sorted(docking.ENGINES),
             "installed": sorted(docking.available_engines()),
             "open_babel": obabel,
-            "plip": shutil.which("plip"),
+            "plip": docking.resolve_plip(),
         },
         "optional": {
             "openmm": present("openmm"),

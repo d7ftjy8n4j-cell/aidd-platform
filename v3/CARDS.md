@@ -123,7 +123,7 @@
 
 | 卡号 | 目标 | 验收标准 | 测试命令 | 状态 |
 |---|---|---|---|---|
-| **S-04** | PLIP 相互作用接入路线（需安装） | 装了→真实相互作用表+图；没装→如实记录"未做"，不伪造 | `pytest v3/tests/test_plip.py` | 未开始 |
+| **S-04** | PLIP 相互作用接入路线（需安装） | 装了→真实相互作用表+图；没装→如实记录"未做"，不伪造 | `pytest v3/tests/test_figures_plip.py v3/tests/test_docking.py` | 已完成（PLIP 3.0.1 实装；5AUW/QUE 实跑 16 条＝疏水 7＋氢键 9；归档 `tables/plip_interactions.csv`、`plip/report.txt`、`figures/docking-interactions.*`；受体 HETATM 剥离计数入摘要。修掉两处真 bug：argv 用的是 `-x/-y`＝XML/PyMOL 开关而非输入文件；配体重写用字符串拼接会让坐标整体左移一位） |
 | **S-05** | Smina 实跑（需安装） | 与 Vina 同盒同配体可切换；缺引擎时报错列出已装引擎 | `pytest v3/tests/test_smina.py` | 未开始 |
 | **S-06** | MD 结合态（配体参数接入） | 有配体时声明力场与参数化路径；无参数仍跑 apo 并标注 | `pytest v3/tests/test_md_holo.py` | 未开始 |
 | **S-07** | MM-GBSA 完整项 + 自由能图 | 给总数时标明采样与收敛；不足以支撑时不出图 | `pytest v3/tests/test_mmgbsa.py` | 未开始 |

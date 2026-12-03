@@ -407,15 +407,155 @@ def batch_screen(receptor, ligands, settings, engine="vina",
 # ------------------------------------------------------------------- PLIP
 
 
-def plip_interactions(receptor_pdb, ligand_pdb, output_directory):
-    """Run PLIP and return its interaction table.
+#: PLIP report sections, mapped to the key used in the structured output. PLIP
+#: prints a fixed-width table per interaction class; the section title is the
+#: only reliable anchor, so an unknown title is kept verbatim rather than dropped.
+PLIP_SECTIONS = {
+    "hydrophobic interactions": "hydrophobic",
+    "hydrogen bonds": "hbond",
+    "water bridges": "water_bridge",
+    "salt bridges": "salt_bridge",
+    "pi-stacking": "pi_stacking",
+    "pi-cation interactions": "pi_cation",
+    "halogen bonds": "halogen_bond",
+    "metal complexes": "metal_complex",
+}
 
-    When PLIP is not installed the result says so explicitly and names the
-    fallback: no interaction analysis, and the pose remains usable. A silent
-    degradation — a figure that looks like it has interactions when it does
-    not — is exactly what the platform must not do.
+
+def resolve_plip():
+    """Locate the PLIP executable, or return None when it is not installed.
+
+    On Windows the console script lands in ``<prefix>/Scripts`` and the Open
+    Babel plugins the tool needs live in ``<prefix>/Library/bin``; without that
+    directory first on PATH the Python bindings load a different
+    ``openbabel-3.dll`` that registers no PDB reader, and PLIP dies with
+    "pdb is not a recognised Open Babel format". The directory order is therefore
+    part of the resolution, not an afterthought.
     """
-    if not shutil.which("plip"):
+    candidates = []
+    if os.name == "nt":
+        candidates.append(Path(sys.prefix) / "Scripts" / "plip.exe")
+        candidates.append(Path(sys.prefix) / "Library" / "bin" / "plip.exe")
+    candidates.append(Path(sys.prefix) / "bin" / "plip")
+    found = shutil.which("plip")
+    if found:
+        candidates.append(Path(found))
+    for candidate in candidates:
+        if candidate.is_file():
+            return str(candidate)
+    return None
+
+
+def _plip_env():
+    """PATH with the interpreter's own DLL and script directories first."""
+    parts = []
+    if os.name == "nt":
+        parts.append(str(Path(sys.prefix) / "Library" / "bin"))
+        parts.append(str(Path(sys.prefix) / "Scripts"))
+    else:
+        parts.append(str(Path(sys.prefix) / "bin"))
+    env = dict(os.environ)
+    env["PATH"] = os.pathsep.join(parts + [env.get("PATH", "")])
+    return env
+
+
+def _pdb_record(line):
+    return line[:6].strip().upper()
+
+
+def _protein_only(pdb_text):
+    """Keep the protein records, drop everything that could act as a ligand.
+
+    The receptor a re-docking run starts from still carries its co-crystal ligand
+    (that is where the reference pose comes from). Leaving it in would put two
+    ligands in one pocket and make "which ligand is this interaction about"
+    ambiguous, so the HETATM records are removed and the number dropped is
+    reported. Waters go too: PLIP bridges through them only if asked.
+    """
+    kept, dropped = [], 0
+    for line in pdb_text.splitlines():
+        record = _pdb_record(line)
+        if record in ("ATOM", "TER"):
+            kept.append(line)
+        elif record == "HETATM":
+            dropped += 1
+    return kept, dropped
+
+
+def _ligand_as_hetatm(ligand_text):
+    """Rewrite a ligand block so PLIP sees one clearly-labelled ligand.
+
+    Chain ``Z``, residue name ``LIG``, residue number 1: no collision with the
+    receptor numbering, and the report says ``LIG:Z:1`` instead of borrowing a
+    crystallographic residue identity the docked pose does not have.
+
+    The rewrite happens on fixed column slices rather than by concatenation: PDB
+    coordinates start at column 31, so adding or dropping one character anywhere
+    before them shifts every x/y/z and the ligand silently lands somewhere else.
+    """
+    lines = []
+    for index, line in enumerate(ligand_text.splitlines(), start=1):
+        record = _pdb_record(line)
+        if record not in ("ATOM", "HETATM"):
+            continue
+        chars = list(line.ljust(80)[:80])
+        chars[0:6] = list("HETATM")
+        chars[6:11] = list(f"{index:5d}")
+        chars[17:20] = list("LIG")
+        chars[21:22] = list("Z")
+        chars[22:26] = list(f"{1:4d}")
+        lines.append("".join(chars))
+    return lines
+
+
+def _parse_plip_report(text):
+    """Turn PLIP's fixed-width report into rows.
+
+    Returns ``(rows, unknown_sections)``. A section whose title is not in
+    :data:`PLIP_SECTIONS` keeps its own name; a table that carries a header but no
+    rows simply contributes nothing.
+    """
+    rows = []
+    unknown = []
+    kind = None
+    header = None
+    for raw in text.splitlines():
+        stripped = raw.strip()
+        if stripped.startswith("**") and stripped.endswith("**"):
+            title = stripped.strip("*").strip().lower()
+            kind = PLIP_SECTIONS.get(title)
+            if kind is None:
+                unknown.append(title)
+                kind = title
+            header = None
+            continue
+        if not stripped.startswith("|"):
+            # A blank line or a '+' rule ends the current table's header state
+            # only when a new header follows; keep the header otherwise.
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if header is None:
+            header = [cell.lower() for cell in cells]
+            continue
+        if len(cells) != len(header):
+            continue
+        row = dict(zip(header, cells))
+        row["type"] = kind
+        rows.append(row)
+    return rows, unknown
+
+
+def plip_interactions(receptor_pdb, ligand_pdb, output_directory):
+    """Run PLIP over receptor + ligand and return its interaction table.
+
+    ``ligand_pdb`` is a PDB block (the caller converts from SDF/PDBQT). When PLIP
+    is not installed the result says so explicitly and names the fallback: no
+    interaction analysis, and the pose remains usable. A silent degradation — a
+    figure that looks like it has interactions when it does not — is exactly what
+    the platform must not do.
+    """
+    exe = resolve_plip()
+    if exe is None:
         return {
             "available": False,
             "reason": "服务器未安装 PLIP，未做相互作用分析",
@@ -424,13 +564,44 @@ def plip_interactions(receptor_pdb, ligand_pdb, output_directory):
         }
     out = Path(output_directory)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "receptor.pdb").write_bytes(receptor_pdb)
-    (out / "ligand.pdb").write_bytes(ligand_pdb)
+
+    receptor_text = receptor_pdb.decode("utf-8", errors="replace") if isinstance(
+        receptor_pdb, (bytes, bytearray)
+    ) else str(receptor_pdb)
+    ligand_text = ligand_pdb.decode("utf-8", errors="replace") if isinstance(
+        ligand_pdb, (bytes, bytearray)
+    ) else str(ligand_pdb)
+
+    protein, dropped = _protein_only(receptor_text)
+    ligand_lines = _ligand_as_hetatm(ligand_text)
+    if not protein:
+        return {
+            "available": False,
+            "reason": "受体文件中没有 ATOM 记录，PLIP 无从分析",
+            "fallback": "姿势与分数仍然可用；相互作用表缺失且不伪造",
+            "interactions": [],
+        }
+    if not ligand_lines:
+        return {
+            "available": False,
+            "reason": "配体文件中没有原子记录，PLIP 无从分析",
+            "fallback": "姿势与分数仍然可用；相互作用表缺失且不伪造",
+            "interactions": [],
+        }
+    complex_path = out / "complex.pdb"
+    complex_path.write_text(
+        "\n".join(protein + ligand_lines + ["END", ""]), encoding="ascii", errors="replace"
+    )
+
     try:
         proc = subprocess.run(
-            ["plip", "-x", "receptor.pdb", "-y", "ligand.pdb", "-o", "."],
+            [
+                exe, "-f", "complex.pdb", "-o", "plip", "-t",
+                "--nopdbcanmap", "--maxthreads", "1", "-q",
+            ],
             cwd=out, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, errors="replace", timeout=300, check=False,
+            text=True, errors="replace", timeout=600, check=False,
+            env=_plip_env(),
         )
     except (OSError, subprocess.SubprocessError) as exc:
         return {
@@ -439,28 +610,43 @@ def plip_interactions(receptor_pdb, ligand_pdb, output_directory):
             "fallback": "姿势与分数仍然可用；相互作用表缺失且不伪造",
             "interactions": [],
         }
-    if proc.returncode:
+    report = out / "plip" / "complex_report.txt"
+    if proc.returncode or not report.is_file():
         return {
             "available": False,
-            "reason": f"PLIP 退出码 {proc.returncode}",
+            "reason": (
+                f"PLIP 退出码 {proc.returncode}，未生成报告"
+                if proc.returncode
+                else "PLIP 未生成报告文件"
+            ),
             "fallback": "姿势与分数仍然可用；相互作用表缺失且不伪造",
             "interactions": [],
-            "log": proc.stdout[-4000:],
+            "log": (proc.stdout or "")[-4000:],
         }
-    table = out / "report.txt"
-    interactions = []
-    if table.is_file():
-        for line in table.read_text(encoding="utf-8", errors="replace").splitlines():
-            if line.startswith(" ") and any(
-                kind in line for kind in ("Hydrogen bond", "Salt bridge", "Pi-pi", "Hydrophobic")
-            ):
-                interactions.append(line.strip())
+
+    text = report.read_text(encoding="utf-8", errors="replace")
+    rows, unknown = _parse_plip_report(text)
+    counts = {}
+    for row in rows:
+        counts[row["type"]] = counts.get(row["type"], 0) + 1
+    version = ""
+    for line in text.splitlines()[:8]:
+        if "PLIP v" in line:
+            version = line.split("PLIP v", 1)[1].strip()
+            break
     return {
         "available": True,
-        "version": subprocess.run(
-            ["plip", "-v"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, errors="replace", timeout=30, check=False,
-        ).stdout.strip(),
-        "n_interactions": len(interactions),
-        "interactions": interactions,
+        "engine": "PLIP",
+        "version": version or "unknown",
+        "n_interactions": len(rows),
+        "counts": counts,
+        "interactions": rows,
+        "unknown_sections": unknown,
+        "receptor_hetatm_dropped": dropped,
+        "ligand_label": "LIG:Z:1",
+        "report": text,
+        "note": (
+            "相互作用由 PLIP 依据几何判据识别，是对该静态结构的描述，"
+            "不是结合强度，也不代表溶液中的构象集合。"
+        ),
     }
