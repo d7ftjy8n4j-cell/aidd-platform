@@ -819,6 +819,25 @@ def geo_import(key: str, form: GeoImport):
             "n_features": int(frame.shape[0]), "n_samples": int(frame.shape[1])}
 
 
+@app.get("/api/projects/{key}/tasks/{task}/eln")
+def eln_export(key: str, task: str, operator: str | None = None,
+               instrument: str | None = None):
+    """Export one completed experiment as a ``ycg.eln/1`` record.
+
+    Only reviewed measurements are included, and the record states that no
+    instrument is connected — the platform did not run the experiment.
+    """
+    from v3 import eln
+
+    try:
+        record = eln.build(key, task, operator=operator, instrument=instrument)
+    except eln.ElnError as exc:
+        message = str(exc)
+        code = 404 if "找不到任务" in message else 409
+        raise HTTPException(code, message) from exc
+    return record
+
+
 if (ROOT / "frontend/dist/index.html").is_file():
     app.mount(
         "/", StaticFiles(directory=ROOT / "frontend/dist", html=True), name="studio"

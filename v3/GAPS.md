@@ -123,6 +123,7 @@
 | RMSD / RMSF / Rg 曲线 | **已具备（本轮）** | `md.py` 逐帧采样 → `tables/frames.csv`；逐残基涨落 → `tables/rmsf.csv`（实测 crambin 46 个 Cα）；`figures_md.py` 出 `md-trajectory` 与 `md-rmsf` 各 4 种格式。面积上界**故意不画时间曲线**（只取决于组成，画出来是直线） |
 | 自由能图 | **未开始** | 仍无充分采样的自由能计算 |
 | 湿实验统计图 | **已具备（2026-12-03）** | `v3/figures_wetlab.py` 的 `paired_effect`：左panel 逐样本配对哑铃图、右panel 均值差 + 95% CI（无组间方差时明写 `CI not estimable`）；`GET .../feedback/{token}/figure` 返回 PNG，**只对已审核记录出图**（未审核 409）；数值直接取自归档 result，不重算 |
+| ELN / LIMS 导出契约 | **已具备（2026-12-03）** | `v3/eln.py`：`ycg.eln/1` 结构化记录，含实验/项目/计划（审核人取自归档内 `review.json`）/计算证据（tables、figures、handoff）/已审核实测结果；**只导出已审核的回流记录**，未审核的草稿不出现；`device_integration.connected` 恒为 false 并在记录里写明「未接入任何实验设备、ELN 或 LIMS」；字段缺失、带审核人为空、声称已接设备都会被 `validate` 拒绝。`GET /api/projects/{key}/tasks/{task}/eln`；10 项测试 |
 | 剂量-响应（4PL + CI） | **已具备（2026-12-03）** | `wetlab.fit_dose_response`：4PL 拟合 + **EC50 非参数 bootstrap 区间**（重采样实测浓度，seed 7，成功次数写进 `bootstrap`；不足一半则不给区间并说明）；平台平坦序列被**拒绝**而不是给出任意中点的 EC50；拟合失败由 `explain_dose_failure` 给出四种原因之一。结果含 `dose_curve`（实测聚合点）与 `dose_response_failures`。图 `figures_wetlab.dose_response`：曲线**只在实测浓度范围内**绘制，端点之外不延伸；`?kind=dose` 出图 |
 
 ## 三、执行顺序（按依赖与 P0 优先级）

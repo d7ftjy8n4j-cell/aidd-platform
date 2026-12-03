@@ -134,7 +134,7 @@
 | 卡号 | 目标 | 验收标准 | 测试命令 | 状态 |
 |---|---|---|---|---|
 | **W-01** | 剂量-响应分析（4PL/曲线拟合 + CI） | 只用回流真实数据；拟合失败给出原因而非默认曲线 | `pytest v3/tests/test_wetlab.py -k dose` | 已完成（EC50 非参数 bootstrap 区间 + 成功次数；平坦序列与不可辨识参数被拒绝；四种失败原因各有专名；`dose_curve` 实测点入结果；图只在实测浓度范围内绘制） |
-| **W-02** | ELN / LIMS 导出契约（不虚构已接设备） | 导出结构化 JSON 符合约定 schema；文档写明"未接入任何设备" | `pytest v3/tests/test_eln_export.py` | 未开始 |
+| **W-02** | ELN / LIMS 导出契约（不虚构已接设备） | 导出结构化 JSON 符合约定 schema；文档写明"未接入任何设备" | `pytest v3/tests/test_eln.py` | 已完成（`ycg.eln/1`；只含已审核实测；`connected` 恒 false 且有 note；`validate` 拒绝缺字段/无审核人/声称已接设备；端点 + 10 项测试） |
 
 ## P / Z 组 · §17 / §19
 
