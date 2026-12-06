@@ -45,6 +45,22 @@ def test_roc_auc_matches_sklearn():
     )
 
 
+def test_roc_auc_matches_sklearn_when_scores_are_tied():
+    """A forest votes in few distinct values, so ties are the normal case.
+
+    Trapezoid integration over ROC points and the rank definition differ by
+    ~4e-5 here; the model card reports the rank one, and the figure must not
+    print a second number for the same claim.
+    """
+    from sklearn.metrics import roc_auc_score
+
+    labels = np.array([1, 0, 1, 0, 1, 0, 1, 0])
+    scores = np.array([0.7, 0.7, 0.7, 0.4, 0.4, 0.9, 0.9, 0.4])
+    assert figures_model._auc(labels, scores) == pytest.approx(
+        roc_auc_score(labels, scores), abs=1e-12
+    )
+
+
 def test_roc_points_start_and_end_at_the_corners():
     fpr, tpr = figures_model._roc_points([0, 1, 1, 0], [0.1, 0.9, 0.8, 0.2])
     assert fpr[0] == 0.0 and tpr[0] == 0.0
