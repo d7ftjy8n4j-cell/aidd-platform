@@ -17,10 +17,18 @@ import re
 
 SCHEMA = "ycg-handoff/1"
 STATUS = "awaiting_experimental_review"
+#: Version of the Markdown report renderer this code implements.
+#: "1" — the route's own report text, nothing appended.
+#: "2" — the same text plus the evidence-level paragraph (attach_levels).
+#: Archives record the version they were written with; replay applies it
+#: instead of pretending an older report is a divergence.
+REPORT_RENDER = "2"
+LEVEL_PREFIX = "证据等级："
 ROUTES = frozenset(
     {
         "network", "target", "herb_disease", "egfr_rf", "egfr_external",
-        "redock", "screen", "literature", "omics",
+        "redock", "screen", "literature", "omics", "md", "docking_batch",
+        "gnn", "generate",
     }
 )
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -195,6 +203,29 @@ def attach_levels(outputs, doc):
         report.decode("utf-8").rstrip() + "\n\n" + line + "\n"
     ).encode("utf-8")
     return outputs
+
+
+def strip_level_line(raw: bytes) -> bytes:
+    """Remove the evidence-level paragraph attach_levels appends.
+
+    Used only when replaying an archive whose renderer predates the paragraph:
+    the archive's own renderer is reproduced, not the current one. Anything the
+    route itself wrote is left byte-for-byte intact, so a tampered report still
+    fails the replay.
+    """
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw
+    lines = text.rstrip("\n").split("\n")
+    while lines and not lines[-1].strip():
+        lines.pop()
+    if not lines or not lines[-1].startswith(LEVEL_PREFIX):
+        return raw
+    lines.pop()
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return "\n".join(lines).encode("utf-8")
 
 
 def build(

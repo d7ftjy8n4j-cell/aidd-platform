@@ -322,3 +322,71 @@ def test_score_mode_diag_reports_no_quota(monkeypatch):
     screen.select_shortlist(_analogue_pool(), 10, "score", diag=diag)
     assert diag["mode"] == "score"
     assert diag["quota_exponent"] is None and diag["largest_quota"] is None
+
+
+def test_the_screening_archive_carries_the_card_pair(screened):
+    """A screening score is only reviewable next to what it was trained on."""
+    import hashlib
+
+    from v3 import cards
+
+    outs, summary = screened["outs"], screened["summary"]
+    assert {
+        "cards/dataset-card.json",
+        "cards/model-card.json",
+        "cards/model-card.md",
+    } <= set(outs)
+    dataset = json.loads(outs["cards/dataset-card.json"])
+    model = json.loads(outs["cards/model-card.json"])
+    assert dataset["kind"] == "dataset" and model["kind"] == "model"
+    assert model["route"] == "screen"
+    assert model["model_id"] == summary["model_id"]
+    assert model["training_data"]["card_sha256"] == cards.digest(dataset)
+    assert summary["dataset_card_sha256"] == cards.digest(dataset)
+    assert summary["model_card_sha256"] == cards.digest(model)
+    assert hashlib.sha256(outs["cards/model-card.json"]).hexdigest() == cards.digest(model)
+
+
+def test_the_archive_carries_the_cheminformatics_readout(screened):
+    """Clusters, common core and the PCA projection must come from this run."""
+    outs, summary = screened["outs"], screened["summary"]
+    chem = summary["cheminformatics"]
+    assert chem["clusters"]["n_molecules"] >= 2
+    assert chem["clusters"]["n_clusters"] >= 1
+    assert chem["common_substructure"]["n_atoms"] >= 1
+    assert chem["pharmacophore"]["totals"]
+    assert "tables/shortlist_clusters.csv" in outs
+    space = chem["chemical_space"]
+    if space.get("available") is False:
+        assert "tables/screen_space.csv" not in outs
+    else:
+        assert "tables/screen_space.csv" in outs
+        assert sum(space["explained_variance_ratio"]) <= 1.000001
+        assert "PCA" in space["method"]
+
+
+def test_the_archive_carries_the_model_attribution(screened):
+    """SHAP must explain the same frozen model, and the arithmetic must add up."""
+    outs, summary = screened["outs"], screened["summary"]
+    explanation = summary["model_explanations"]
+    assert explanation.get("available") is not False, explanation
+    assert explanation["library"]["max_evals"] >= 2 * 12 + 1
+    assert explanation["max_additivity_residual"] < 1e-9
+    assert "tables/shap_contributions.csv" in outs
+    assert explanation["molecules"][0]["top"]
+    assert "不是因果证据" in explanation["note"]
+
+
+def test_the_archive_reports_ensemble_spread(screened):
+    """Spread is measured per shortlisted molecule and labelled as disagreement."""
+    outs, summary = screened["outs"], screened["summary"]
+    block = summary["model_uncertainty"]
+    assert block.get("available") is not False, block
+    assert block["n_trees"] == 64
+    assert block["n_measured"] >= 1
+    assert "tables/screen_uncertainty.csv" in outs
+    frame = pd.read_csv(BytesIO(outs["tables/screen_uncertainty.csv"]))
+    assert {"vote_std", "vote_p05", "vote_p95", "n_trees"} <= set(frame.columns)
+    assert (frame["vote_std"] >= 0).all()
+    assert (frame["vote_p05"] <= frame["vote_p95"]).all()
+    assert "不是抽样置信区间" in block["note"]

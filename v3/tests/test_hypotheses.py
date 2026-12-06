@@ -112,7 +112,8 @@ def test_multiple_hypotheses_with_discrimination_are_accepted():
     assert route_issue("研究 STRING 网络", plan) is None
 
 
-def test_hypothesis_without_any_evidence_is_refused():
+def test_hypothesis_claiming_support_without_naming_evidence_is_refused():
+    """自称 supported 却点不出证据文件，是站不住的结论。"""
     plan = Plan.model_validate(
         {
             **BASE,
@@ -122,7 +123,38 @@ def test_hypothesis_without_any_evidence_is_refused():
     ).model_dump()
     issue = route_issue("研究 STRING 网络", plan)
     assert issue is not None
-    assert "无支持证据" in issue
+    assert "没有列出任何证据文件" in issue
+    assert "insufficient_evidence" in issue
+
+
+def test_hypothesis_declared_insufficient_evidence_passes_without_files():
+    """门禁提示承诺的出路必须真实存在：明确标注尚未取得证据即可放行。
+
+    放行不等于认定结论成立——状态字段会随归档一起交给审阅者，
+    后续证据分级与交接都按 insufficient_evidence 处理。
+    """
+    plan = Plan.model_validate(
+        {
+            **BASE,
+            "hypotheses": [
+                {"statement": "尚未取得证据", "status": "insufficient_evidence"}
+            ],
+            "discrimination": "由网络分析区分",
+        }
+    ).model_dump()
+    assert route_issue("研究 STRING 网络", plan) is None
+
+
+def test_hypothesis_defaults_to_insufficient_evidence_and_passes():
+    """省略 status 时默认就是 insufficient_evidence，与显式标注同一处理。"""
+    plan = Plan.model_validate(
+        {
+            **BASE,
+            "hypotheses": [{"statement": "默认状态"}],
+            "discrimination": "由网络分析区分",
+        }
+    ).model_dump()
+    assert route_issue("研究 STRING 网络", plan) is None
 
 
 def test_hypothesis_with_only_contradicting_evidence_is_allowed():

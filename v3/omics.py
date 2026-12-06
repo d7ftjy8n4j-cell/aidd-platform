@@ -57,6 +57,10 @@ FDR = 0.05
 LFC = 1.0
 
 
+#: The delimiter a GMT gene-set file uses between fields.
+TAB = chr(9)
+
+
 class OmicsError(ValueError):
     """The expression data cannot be analysed honestly."""
 
@@ -333,6 +337,7 @@ def differential(frame, groups, data_type):
                 "log2_fold_change": lfc,
                 "t": float(stat),
                 "p_value": float(p_value),
+                "hedges_g": _hedges_g(a, b),
             }
         )
     if not rows:
@@ -361,6 +366,320 @@ def _bh(pvalues):
     out = np.empty(n, dtype=float)
     out[order] = adjusted
     return out
+
+
+def _hedges_g(a, b):
+    """Hedges' g: the standardised mean difference with the small-sample correction.
+
+    Reported next to the p-value because a significant p-value on a 0.02 log2
+    change is not the same finding as one on a 2.0 change.
+    """
+    n_a, n_b = len(a), len(b)
+    if n_a < 2 or n_b < 2:
+        return None
+    var_a, var_b = float(a.var(ddof=1)), float(b.var(ddof=1))
+    pooled = ((n_a - 1) * var_a + (n_b - 1) * var_b) / (n_a + n_b - 2)
+    if pooled <= 0:
+        return None
+    d = (float(b.mean()) - float(a.mean())) / math.sqrt(pooled)
+    correction = 1 - 3 / (4 * (n_a + n_b) - 9)
+    return float(d * correction)
+
+
+def batch_center(frame, batches, groups=None):
+    """Remove an additive per-batch offset without eating the biological contrast.
+
+    Centring each batch on its own mean is only safe when batch and group are
+    independent. If every control sits in batch 1 and every case in batch 2, that
+    subtraction removes the batch shift **and** the group difference — the study
+    then reports nothing, correctly but uselessly.
+
+    So when group labels are supplied the offset is estimated as
+
+        offset(batch, group) = mean(cell) − mean(group over every used batch)
+
+    and subtracted from that cell only. Subtracting the *cell* mean would flatten
+    every group to zero and destroy the contrast this function exists to protect;
+    subtracting the cell mean **minus its own group mean** keeps each group's
+    grand mean exactly where it was and removes only the batch displacement. A
+    cell therefore does not need to hold two replicates — it needs the group to
+    appear in at least two batches, which is what makes the displacement
+    estimable. A group confined to one batch has no cross-batch reference: its
+    offset cannot be separated from the biology, so those samples are left
+    untouched and named in `not_separable_samples`.
+
+    This is still **not** ComBat: no variance/scale correction, no covariates, no
+    empirical-Bayes shrinkage. Confounding is *reported*, not silently "fixed":
+    when a batch holds only one group, no additive correction can separate the
+    two effects, and the diagnostics say exactly that.
+    """
+    if not batches:
+        raise OmicsError("没有批次信息，无法做批次校正")
+    columns_by_batch = {}
+    for sample, batch in batches.items():
+        if sample in frame.columns and batch:
+            columns_by_batch.setdefault(batch, []).append(sample)
+    usable = {b: cols for b, cols in columns_by_batch.items() if len(cols) >= 2}
+    if len(usable) < 2:
+        raise OmicsError("至少需要两个各含 2 个以上样本的批次")
+
+    adjusted = frame.copy()
+    removed = {}
+    cells = []
+    not_separable = []
+    confounded_batches = []
+
+    group_of = {
+        sample: group
+        for sample, group in (groups or {}).items()
+        if sample in frame.columns and group
+    }
+    overall_groups = sorted({group for group in group_of.values()})
+    in_usable = {sample for cols in usable.values() for sample in cols}
+
+    if not group_of:
+        for batch, samples in sorted(usable.items()):
+            offset = frame[samples].mean(axis=1)
+            adjusted[samples] = frame[samples].sub(offset, axis=0)
+            removed[batch] = float(offset.abs().mean())
+            cells.append(
+                {
+                    "batch": batch,
+                    "group": None,
+                    "n_samples": len(samples),
+                    "corrected": True,
+                    "reference_batches": [batch],
+                }
+            )
+    else:
+        for batch, samples in sorted(usable.items()):
+            present = [
+                group
+                for group in overall_groups
+                if any(group_of.get(sample) == group for sample in samples)
+            ]
+            if len(present) == 1 and len(overall_groups) >= 2:
+                confounded_batches.append(batch)
+            if not present:
+                # The batch exists but none of its samples carry a group label:
+                # there is no cell to estimate, so nothing is subtracted.
+                cells.append(
+                    {
+                        "batch": batch,
+                        "group": None,
+                        "n_samples": len(samples),
+                        "corrected": False,
+                        "reference_batches": [],
+                    }
+                )
+                continue
+            for group in present:
+                members = [s for s in samples if group_of.get(s) == group]
+                reference = [s for s in in_usable if group_of.get(s) == group]
+                reference_batches = sorted(
+                    {batches[s] for s in reference if batches.get(s)}
+                )
+                if len(reference_batches) < 2:
+                    # Only one batch carries this group: the displacement and the
+                    # biology are the same number. Leave the values as measured.
+                    not_separable.extend(members)
+                    cells.append(
+                        {
+                            "batch": batch,
+                            "group": group,
+                            "n_samples": len(members),
+                            "corrected": False,
+                            "reference_batches": reference_batches,
+                        }
+                    )
+                    continue
+                offset = frame[members].mean(axis=1) - frame[reference].mean(axis=1)
+                adjusted[members] = frame[members].sub(offset, axis=0)
+                removed[f"{batch}|{group}"] = float(offset.abs().mean())
+                cells.append(
+                    {
+                        "batch": batch,
+                        "group": group,
+                        "n_samples": len(members),
+                        "corrected": True,
+                        "reference_batches": reference_batches,
+                    }
+                )
+
+    # Audit number: by construction the group grand means must not move. Report
+    # the largest departure instead of asserting it, so a reviewer sees the size
+    # of the error rather than a claim that it is zero.
+    mean_shift = 0.0
+    for group in overall_groups:
+        columns = [
+            s for s in in_usable if group_of.get(s) == group and s not in not_separable
+        ]
+        if len(columns) < 2:
+            continue
+        delta = (adjusted[columns].mean(axis=1) - frame[columns].mean(axis=1)).abs()
+        mean_shift = max(mean_shift, float(delta.max()))
+
+    before = float(frame.var(axis=1).mean())
+    after = float(adjusted.var(axis=1).mean())
+    mode = "batch_by_group" if group_of else "batch_only"
+    return adjusted, {
+        "method": (
+            "按批次×分组单元估计位移：单元均值减去该分组跨批次总均值，"
+            "只减位移，分组总均值保持不变"
+            if mode == "batch_by_group"
+            else "按批次逐基因减去该批次均值（未提供分组，无法保护组间对比）"
+        ),
+        "not": "不是 ComBat：未做方差/尺度校正，也未使用协变量",
+        "mode": mode,
+        "groups_supplied": bool(group_of),
+        "batches_used": {b: len(c) for b, c in sorted(usable.items())},
+        "batches_skipped": sorted(b for b, c in columns_by_batch.items() if len(c) < 2),
+        "cells": cells,
+        "confounded": bool(confounded_batches),
+        "confounded_batches": sorted(set(confounded_batches)),
+        "not_separable_samples": sorted(set(not_separable)),
+        "group_mean_max_shift": round(mean_shift, 12),
+        "confounding_note": (
+            "有批次只含单一分组：批次位移与分组差异无法用加性校正分离，"
+            "结果只能作为探索性分析并须在结论中说明；批次内混排样本可解。"
+            if confounded_batches
+            else "各批次均含多个分组，未检测到完全混杂。"
+        ),
+        "mean_abs_offset_per_batch": {b: round(v, 6) for b, v in sorted(removed.items())},
+        "mean_variance_before": round(before, 6),
+        "mean_variance_after": round(after, 6),
+    }
+
+
+def parse_gmt(raw):
+    """Parse a GMT gene-set file: name, description, then the genes.
+
+    GMT is the format MSigDB ships, so a researcher can bring their own sets
+    without the platform pretending to own a gene-set library.
+    """
+    text = raw.decode("utf-8-sig", errors="replace") if isinstance(raw, bytes) else str(raw)
+    sets = {}
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        parts = line.rstrip().split(TAB)
+        if len(parts) < 3:
+            raise OmicsError(f"GMT 行字段不足（至少 名称/描述/一个基因）：{line[:80]!r}")
+        name, _description, *genes = parts
+        cleaned = [g.strip() for g in genes if g.strip()]
+        if not cleaned:
+            raise OmicsError(f"GMT 基因集 {name} 没有基因")
+        sets[name] = cleaned
+    if not sets:
+        raise OmicsError("GMT 文件为空")
+    return sets
+
+
+def gsea(table, sets, *, permutations=1000, seed=7, min_size=5, max_size=500):
+    """Preranked GSEA over the differential table's t statistic.
+
+    The enrichment score is the standard running sum over a ranked list; the
+    null is built by permuting the gene-set labels over the ranked list, which
+    keeps the correlation between genes intact. A set whose p-value cannot be
+    distinguished from that null is reported as such rather than promoted.
+
+    Gene sets smaller than `min_size` or larger than `max_size` are skipped and
+    counted: a five-gene set reaching significance is usually arithmetic.
+    """
+    if table is None or table.empty:
+        raise OmicsError("没有差异表达结果，无法做 GSEA")
+    ranked = (
+        table.dropna(subset=["t"])
+        .drop_duplicates(subset=["feature"])
+        .sort_values("t", ascending=False)
+    )
+    order = list(ranked["feature"])
+    stats_by_gene = dict(zip(ranked["feature"], ranked["t"].astype(float)))
+    if len(order) < 10:
+        raise OmicsError("排序基因少于 10 个，无法做 GSEA")
+    values = np.asarray([stats_by_gene[g] for g in order], dtype=float)
+    weights = np.abs(values)
+
+    skipped = {"too_small": 0, "too_large": 0, "empty": 0}
+    usable = {}
+    for name, genes in sets.items():
+        members = {g for g in genes if g in stats_by_gene}
+        if not members:
+            skipped["empty"] += 1
+            continue
+        if len(members) < min_size:
+            skipped["too_small"] += 1
+            continue
+        if len(members) > max_size:
+            skipped["too_large"] += 1
+            continue
+        usable[name] = members
+    if not usable:
+        raise OmicsError("没有基因集与本矩阵的基因重叠（或全部超出尺寸限制）")
+
+    def enrichment(mask):
+        hit = np.flatnonzero(mask)
+        if hit.size == 0 or hit.size == len(mask):
+            return 0.0
+        hit_weight = weights[hit]
+        total = hit_weight.sum()
+        if total <= 0:
+            return 0.0
+        running = np.cumsum(
+            np.where(mask, weights / total, -1.0 / (len(mask) - hit.size))
+        )
+        return float(running[int(np.argmax(np.abs(running)))])
+
+    observed = {}
+    for name, members in usable.items():
+        observed[name] = enrichment(np.isin(order, list(members)))
+
+    rng = np.random.default_rng(seed)
+    genes = np.asarray(order)
+    hits = {name: 0 for name in usable}
+    for _ in range(int(permutations)):
+        shuffled = rng.permutation(genes)
+        for name, members in usable.items():
+            score = enrichment(np.isin(shuffled, list(members)))
+            if abs(score) >= abs(observed[name]) - 1e-12:
+                hits[name] += 1
+
+    rows = []
+    positive = sorted(v for v in observed.values() if v > 0)
+    negative = sorted(v for v in observed.values() if v < 0)
+    for name, members in usable.items():
+        es = observed[name]
+        same_sign = positive if es > 0 else negative
+        scale = float(np.mean(np.abs(same_sign))) if same_sign else 0.0
+        nes = float(es / scale) if scale else 0.0
+        mask = np.isin(order, list(members))
+        leading = [g for g, m in zip(order, mask) if m][: min(10, len(members))]
+        rows.append(
+            {
+                "gene_set": name,
+                "size": int(len(members)),
+                "es": round(es, 6),
+                "nes": round(nes, 6),
+                "p_value": round((hits[name] + 1) / (permutations + 1), 6),
+                "leading_edge": ";".join(leading),
+            }
+        )
+    result = pd.DataFrame(rows).sort_values(
+        ["p_value", "nes"], ascending=[True, False]
+    ).reset_index(drop=True)
+    result["q_value"] = _bh(result["p_value"].to_numpy())
+    return result, {
+        "method": "preranked GSEA（基因集标签置换）",
+        "ranking": "差异表达 t 统计量，降序",
+        "permutations": int(permutations),
+        "seed": int(seed),
+        "min_size": int(min_size),
+        "max_size": int(max_size),
+        "gene_sets_input": len(sets),
+        "gene_sets_tested": len(usable),
+        "skipped": skipped,
+        "note": "置换检验给出的是该排序下基因集富集的不可能性；它不说明机制。",
+    }
 
 
 def cross_with_targets(table, targets):

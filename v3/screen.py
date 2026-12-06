@@ -27,15 +27,31 @@ from rdkit import Chem, DataStructs, RDLogger
 from rdkit.Chem import AllChem, Descriptors
 from rdkit.Chem.Scaffolds import MurckoScaffold
 
+from v3 import alerts as structural_alerts
 from v3 import handoff as ho
-from v3.science import digest
+from v3.science import META, digest
 from v3.model import benchmark, predict
 
 RDLogger.DisableLog("rdApp.*")
 
+
+def _activity_meta():
+    """Snapshot metadata for the archived activity deck every EGFR model trains on.
+
+    Read from the pinned file rather than passed down: the screening route must
+    describe the same dataset as the training route, and a caller could otherwise
+    hand it a different provenance string.
+    """
+    import json
+
+    return json.loads(META.read_bytes())
+
 FP_RADIUS = 2
 FP_BITS = 2048
 DOMAIN_TANIMOTO = 0.4
+#: Vote spread above this is reported as high disagreement between the 64 trees.
+#: It is a reporting flag, not a decision rule.
+SPREAD_FLAG = 0.05
 ACTIVE_PIC50 = 6.0
 RO5 = {"MW": 500.0, "HBA": 10, "HBD": 5, "LogP": 5.0}
 TPSA_LIMIT = 140.0
@@ -372,6 +388,7 @@ def analyze(state, csv, options, progress, encoded, captures=None):
     progress(f"对 {len(rows)} 个未见分子打分为并判定适用域")
 
     records = []
+    alert_scans = []
     for row in rows:
         mol, smiles = row["mol"], row["smiles"]
         try:
@@ -381,6 +398,7 @@ def analyze(state, csv, options, progress, encoded, captures=None):
         fp = AllChem.GetMorganFingerprintAsBitVect(mol, FP_RADIUS, nBits=FP_BITS)
         max_sim = float(max(DataStructs.BulkTanimotoSimilarity(fp, train_fps))) if train_fps else 0.0
         props = _properties(mol)
+        alert_scan = structural_alerts.scan(smiles)
         in_domain = bool(not out["outside_training_ranges"] and max_sim >= DOMAIN_TANIMOTO)
         records.append({
             "smiles": smiles,
@@ -389,9 +407,12 @@ def analyze(state, csv, options, progress, encoded, captures=None):
             "max_train_tanimoto": round(max_sim, 6),
             "outside_features": "|".join(out["outside_training_ranges"]),
             "ro5_pass": _ro5(props),
+            "alert_count": alert_scan["alert_count"],
+            "alerts": structural_alerts.annotate(alert_scan),
             "measured_pIC50": row["measured_pIC50"],
             **{k: round(v, 4) if isinstance(v, float) else v for k, v in props.items()},
         })
+        alert_scans.append(alert_scan)
     if not records:
         raise ValueError("所有候选分子均无法预测")
     scored = pd.DataFrame(records)
@@ -414,6 +435,17 @@ def analyze(state, csv, options, progress, encoded, captures=None):
     score_only_mean = float(score_only["score"].mean())
     shortlist = shortlist.reset_index(drop=True)
     shortlist.insert(0, "rank", range(1, len(shortlist) + 1))
+
+    # Are the hits actually different molecules? A "top 20" from twelve 2-D
+    # descriptors is often a few scaffolds; clustering, the common core and the
+    # pharmacophore profile answer that with structure rather than opinion.
+    from v3 import cheminformatics as chem
+
+    progress("对候选清单做骨架聚类、公共子结构与药效团特征统计")
+    shortlist_smiles = shortlist.smiles.tolist()
+    clusters = chem.butina_clusters(shortlist_smiles) if len(shortlist_smiles) >= 2 else None
+    common = chem.mcs(shortlist_smiles) if len(shortlist_smiles) >= 2 else None
+    features = chem.pharmacophore_profile(shortlist_smiles)
 
     # Retrospective check — labelled as such everywhere it appears. When the
     # library carries no measurements we skip it outright: treating NaN as
@@ -475,6 +507,33 @@ def analyze(state, csv, options, progress, encoded, captures=None):
         "threshold": 0.5,
         "retrospective": retrospective,
         "candidate_has_labels": has_labels,
+        # PAINS / Brenk are annotations, not a filter: nothing is dropped here,
+        # and the count of structures that could not be parsed is kept apart
+        # from the count of clean ones.
+        "structural_alerts": structural_alerts.summarise(alert_scans),
+        "cheminformatics": {
+            "clusters": None if clusters is None else {
+                key: clusters[key]
+                for key in (
+                    "method", "cutoff", "n_molecules", "n_clusters", "n_singletons",
+                    "largest_cluster", "largest_cluster_share", "rejected",
+                )
+            },
+            "common_substructure": None if common is None else {
+                key: common[key]
+                for key in (
+                    "method", "smarts", "n_atoms", "n_bonds", "n_input", "coverage",
+                    "truncated_to", "rejected", "note",
+                )
+            },
+            "pharmacophore": {
+                "method": features["method"],
+                "n_molecules": features["n_molecules"],
+                "totals": features["totals"],
+                "rejected": features["rejected"],
+                "note": features["note"],
+            },
+        },
     }
 
     summary["candidate_set_note"] = (
@@ -536,8 +595,120 @@ def analyze(state, csv, options, progress, encoded, captures=None):
             {"stage": "进入候选清单", "n": int(len(shortlist))},
         ]),
     }
+    if clusters is not None:
+        table["shortlist_clusters"] = pd.DataFrame(clusters["assignments"])
+    if len(scored) >= 3:
+        space = chem.chemical_space(
+            scored.smiles.tolist(),
+            highlight=set(shortlist_smiles),
+            projection=(options or {}).get("projection", "pca"),
+        )
+        table["screen_space"] = pd.DataFrame(space["points"])
+        summary["cheminformatics"]["chemical_space"] = {
+            key: space[key]
+            for key in (
+                "requested", "method_id", "method", "note", "axis_labels",
+                "projection", "n_molecules", "explained_variance_ratio",
+                "truncated_to", "rejected",
+            )
+        }
+    else:
+        # Three molecules cannot define a plane; saying so beats drawing two points.
+        summary["cheminformatics"]["chemical_space"] = {
+            "available": False,
+            "reason": f"实际打分分子只有 {len(scored)} 个，不足以做二维投影",
+        }
+
+    # Why did the frozen model rank these first? Attribution of the model's own
+    # arithmetic against a training background, not a mechanism claim.
+    from v3 import explain as explainer
+
+    progress("对候选清单前几位做 SHAP 归因")
+    top_rows = shortlist.head(3)
+    try:
+        explanation = explainer.explain(
+            card,
+            [{"id": f"rank-{int(row.rank)}", "smiles": row.smiles} for row in top_rows.itertuples()],
+            membership[membership.split == "train"].smiles.tolist(),
+        )
+    except explainer.ExplainError as exc:
+        explanation = {"available": False, "reason": str(exc)}
+    if explanation.get("available") is False:
+        summary["model_explanations"] = explanation
+    else:
+        table["shap_contributions"] = pd.DataFrame(explainer.table_rows(explanation))
+        summary["model_explanations"] = {
+            "method": explanation["method"],
+            "library": explanation["library"],
+            "max_additivity_residual": explanation["max_additivity_residual"],
+            "note": explanation["note"],
+            "molecules": [
+                {
+                    "id": entry["id"],
+                    "score": entry["score"],
+                    "base_value": entry["base_value"],
+                    "top": entry["contributions"][:5],
+                }
+                for entry in explanation["explanations"]
+            ],
+        }
+    # How much do the 64 trees disagree about each shortlisted molecule? A new
+    # table keeps this out of the archived prediction table, so older archives
+    # keep replaying byte-for-byte.
+    progress("统计候选清单的森林内分歧")
+    from v3.model import vote_stats
+
+    spread_rows = []
+    for row in shortlist.itertuples():
+        try:
+            stats = vote_stats(card, row.smiles)
+        except ValueError:
+            continue
+        spread_rows.append({
+            "rank": int(row.rank),
+            "smiles": row.smiles,
+            "score": round(stats["mean"], 6),
+            "vote_std": round(stats["std"], 6),
+            "vote_p05": round(stats["p05"], 6),
+            "vote_p95": round(stats["p95"], 6),
+            "n_trees": stats["n_trees"],
+            "max_train_tanimoto": getattr(row, "max_train_tanimoto", None),
+            "in_domain": bool(getattr(row, "in_domain", False)),
+        })
+    if spread_rows:
+        table["screen_uncertainty"] = pd.DataFrame(spread_rows)
+        flagged = [r for r in spread_rows if r["vote_std"] >= SPREAD_FLAG]
+        summary["model_uncertainty"] = {
+            "method": "森林内 64 棵树叶子概率的离散度",
+            "n_trees": spread_rows[0]["n_trees"],
+            "flag_threshold_std": SPREAD_FLAG,
+            "n_measured": len(spread_rows),
+            "n_flagged": len(flagged),
+            "highest_spread": max(spread_rows, key=lambda r: r["vote_std"])["smiles"],
+            "highest_spread_std": round(max(r["vote_std"] for r in spread_rows), 6),
+            "note": (
+                "这是集成内部的分歧，不是抽样置信区间，也未校准；"
+                "分歧小只说明这组树彼此一致，不说明预测正确。"
+                "绝对分数仍未校准，请勿把它当概率使用。"
+            ),
+        }
+    else:
+        summary["model_uncertainty"] = {
+            "available": False,
+            "reason": "候选清单没有可解析分子，未统计分歧",
+        }
     for name, frame_ in table.items():
         outputs[f"tables/{name}.csv"] = frame_.to_csv(index=False, lineterminator="\n").encode()
+    # The screening route trains its own model, so it publishes the same card pair
+    # the training route does. A score without its target, snapshot and split is
+    # not reviewable, and the card digests are recorded in the summary before it
+    # is encoded so replay sees the same bytes.
+    from v3.science import attach_training_cards
+
+    attach_training_cards(
+        outputs, summary, card=card, metrics=metrics, meta=_activity_meta(),
+        model_id=model_id, route="screen",
+    )
     outputs["summary.json"] = encoded(summary)
 
     retro = summary["retrospective"]
@@ -599,6 +770,14 @@ def analyze(state, csv, options, progress, encoded, captures=None):
         ),
         "",
         retro_line,
+        (
+            f"结构警报（PAINS / Brenk）：已筛查 {summary['structural_alerts']['scanned']} 个结构，"
+            f"命中 {summary['structural_alerts']['flagged']} 个，"
+            f"无法解析 {summary['structural_alerts']['unparsed']} 个。"
+            if summary["structural_alerts"]["structures"]
+            else ""
+        ),
+        summary["structural_alerts"]["interpretation"],
         bias_note,
         "",
         "分数是排序信号，不是活性预测或疗效结论。该冻结模型在独立阴性压力组上特异度为 0，"

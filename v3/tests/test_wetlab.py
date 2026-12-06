@@ -71,6 +71,69 @@ def test_fit_refuses_non_finite_results():
     assert wetlab.fit_dose_response([1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0]) is None
 
 
+def test_the_ec50_interval_brackets_the_truth_it_was_generated_from():
+    """Noise around a known curve: the interval must contain the real EC50."""
+    truth = dict(bottom=5.0, top=95.0, ec50=3.7, hill=1.8)
+    doses = np.array([0.01, 0.1, 0.5, 1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1000.0])
+    clean = wetlab.four_pl(doses, **truth)
+    rng = np.random.default_rng(3)
+    values = clean + rng.normal(0.0, 2.0, len(doses))
+
+    fit = wetlab.fit_dose_response(doses, values)
+    assert fit is not None
+    interval = fit["ec50_ci95"]
+    assert interval is not None, fit["bootstrap"]
+    low, high = interval
+    assert low < fit["ec50"] < high
+    assert low <= truth["ec50"] <= high
+    assert fit["bootstrap"]["successful"] > fit["bootstrap"]["requested"] // 2
+    assert fit["bootstrap"]["method"].startswith("nonparametric bootstrap")
+
+
+def test_the_ec50_interval_is_reproducible():
+    doses = np.array([0.01, 0.1, 1.0, 3.0, 10.0, 100.0, 1000.0])
+    values = wetlab.four_pl(doses, 5.0, 95.0, 3.7, 1.8)
+    first = wetlab.fit_dose_response(doses, values)
+    second = wetlab.fit_dose_response(doses, values)
+    assert first["ec50_ci95"] == second["ec50_ci95"]
+    assert first["bootstrap"] == second["bootstrap"]
+
+
+@pytest.mark.parametrize(
+    "doses, values, needle",
+    [
+        ([1.0, 10.0], [5.0, 50.0], "至少需要 4 个"),
+        ([1.0, 1.0, 1.0, 1.0], [5.0, 6.0, 7.0, 8.0], "不同浓度"),
+        ([0.0, 1.0, 10.0, 100.0], [5.0, 6.0, 7.0, 8.0], "非正浓度"),
+        ([1.0, 2.0, 3.0, 4.0], [5.0, 5.0, 5.0, 5.0], "不可辨识"),
+    ],
+)
+def test_every_refusal_carries_its_reason(doses, values, needle):
+    """A None fit without a reason is unreadable to a reviewer."""
+    assert wetlab.fit_dose_response(doses, values) is None
+    assert needle in wetlab.explain_dose_failure(doses, values)
+
+
+def test_the_analysis_archives_the_points_it_fitted_alongside_the_curve():
+    doses = [0.1, 1.0, 10.0, 100.0, 1000.0]
+    truth = dict(bottom=0.0, top=100.0, ec50=10.0, hill=2.0)
+    rows = []
+    for condition in ("vehicle", "drug"):
+        for index, dose in enumerate(doses):
+            value = wetlab.four_pl(np.array([dose]), **truth)[0]
+            if condition == "vehicle":
+                value = 100.0
+            rows.append((f"s{index}", condition, dose, float(value), "r1", ""))
+    summary = analyse(rows)
+    assert set(summary["dose_response"]) >= {"drug"}
+    points = [p for p in summary["dose_curve"] if p["condition"] == "drug"]
+    assert [p["dose"] for p in points] == pytest.approx(doses)
+    assert all(p["n"] == 1 for p in points)
+    # vehicle is flat: the fit cannot identify a curve, and says why
+    assert "vehicle" in summary["dose_response_failures"]
+    assert "不可辨识" in summary["dose_response_failures"]["vehicle"]
+
+
 # --------------------------------------------------------------- effect size
 
 

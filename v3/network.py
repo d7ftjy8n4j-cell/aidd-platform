@@ -36,6 +36,7 @@ def analyze(state, settings, progress, encoded, captures=None):
         "disease": disease,
         "disease_audit": disease_audit,
         "intersection": pd.DataFrame({"gene": shared}),
+        "target_sets": _target_sets(drug, disease),
         "string_mapping": mapping,
         "ppi_edges": edges,
         "ranking": ranking,
@@ -214,3 +215,20 @@ def network_handoff(outputs, summary, ranking, enrichment, groups):
             "kegg_q_lt_005": groups.get("KEGG", {}).get("q_lt_005"),
         },
     )
+
+
+def _target_sets(drug, disease):
+    """Both sides of the intersection as one long table.
+
+    A Venn diagram needs the sets, not just the overlap: drawing one from an
+    intersection-only table would be an estimate. Written here so the figure and
+    the counts come from the same archived rows.
+    """
+    frame = pd.concat(
+        [
+            pd.DataFrame({"side": "drug", "gene": sorted(set(drug.gene))}),
+            pd.DataFrame({"side": "disease", "gene": sorted(set(disease.gene))}),
+        ],
+        ignore_index=True,
+    )
+    return frame

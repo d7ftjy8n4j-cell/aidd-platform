@@ -24,6 +24,16 @@ BYTE_IDENTICAL = "byte-identical"
 NUMERIC_EQUIVALENT = "numerically-equivalent"
 DIVERGENT = "divergent"
 UNCOMPARABLE = "uncomparable"
+#: The bytes differ only because the archive was written by an older renderer
+#: (e.g. before reports carried an evidence-level paragraph). The archived
+#: renderer's output is reproduced byte-for-byte once the archive's own renderer
+#: is applied; the scientific content is untouched. This is not equivalence of
+#: content — the caller still receives which renderer was applied.
+RENDERER_EQUIVALENT = "renderer-equivalent"
+#: A route whose engine is not bit-reproducible declares this class. It is a
+#: weaker claim than `numerically-equivalent`, and the observed deviation is
+#: reported with it rather than absorbed into a tolerance nobody can see.
+ENVIRONMENT_DEPENDENT = "environment-dependent"
 
 
 class Comparison:
@@ -39,7 +49,11 @@ class Comparison:
 
     @property
     def ok(self):
-        return self.verdict in (BYTE_IDENTICAL, NUMERIC_EQUIVALENT)
+        return self.verdict in (
+            BYTE_IDENTICAL,
+            NUMERIC_EQUIVALENT,
+            RENDERER_EQUIVALENT,
+        )
 
     def as_dict(self):
         return {

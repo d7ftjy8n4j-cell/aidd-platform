@@ -11,7 +11,7 @@ from pathlib import Path
 from statistics import mean, stdev
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from scipy.stats import t
 
@@ -206,6 +206,39 @@ def evidence(key: str, task: str, token: str):
                 "metadata": json.loads(row["metadata"]), "csv_base64": base64.b64encode(row["raw"]).decode(),
                 "preview": checked_measure(row["raw"], json.loads(row["metadata"])) if row["review"] is None else None,
                 "review": json.loads(row["review"] or "null"), "result": json.loads(row["result"] or "null")}
+
+
+@router.get("/{token}/figure")
+def figure(key: str, task: str, token: str, kind: str = "paired"):
+    """PNG of the reviewed result, drawn from the stored numbers only.
+
+    An unreviewed snapshot is refused: the figure is an evidence artifact, and
+    evidence that nobody signed off on is not evidence. The numbers come from the
+    stored result, not from a fresh recomputation, so the picture cannot drift
+    away from the archived statistics.
+
+    ``kind=dose`` draws the dose-response panel for a long-table analysis that
+    carries a dose column; ``paired`` is the paired-difference panel.
+    """
+    if kind not in ("paired", "dose"):
+        raise HTTPException(422, "kind 只能是 paired 或 dose")
+    with store.db() as c:
+        row = lookup(c, key, task, token)
+        if row["result"] is None:
+            raise HTTPException(409, "该实验记录尚未审核，不能出图")
+        result = json.loads(row["result"])
+    from v3 import figures_wetlab
+
+    try:
+        if kind == "dose":
+            emitted = figures_wetlab.dose_response(result)
+            name = "figures/wetlab-dose-response.png"
+        else:
+            emitted = figures_wetlab.paired_effect(result)
+            name = "figures/wetlab-paired-effect.png"
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return Response(content=emitted[name], media_type="image/png")
 
 
 def replay(doc):

@@ -33,11 +33,31 @@ def analyze(state, options, progress, encoded, captures=None):
     qc = om.quality_control(frame, groups)
     normalised = om.normalise(frame, data_type)
 
+    batch_report = None
+    uncorrected = normalised.copy()
+    if (options or {}).get("batch_adjust"):
+        progress("按批次去加性偏移（不是 ComBat，诊断写入结果）")
+        normalised, batch_report = om.batch_center(normalised, batches, groups)
+
     progress("主成分分析")
     pca_result = om.pca(normalised)
+    # Both states are kept when a correction ran: a reviewer has to be able to
+    # see what the correction moved, not just the post-correction picture.
+    pca_before = om.pca(uncorrected) if batch_report else None
 
     progress("差异表达检验" + ("（计数矩阵将被拒绝）" if data_type == "counts" else ""))
     table = om.differential(normalised, groups, data_type)
+
+    gsea_table, gsea_meta = None, {
+        "available": False,
+        "reason": "未提供 GMT 基因集，未做 GSEA；平台不自带基因集库",
+    }
+    if "genesets.gmt" in sources:
+        progress("按研究者提供的 GMT 基因集做 preranked GSEA")
+        sets = om.parse_gmt(sources["genesets.gmt"][0])
+        gsea_table, gsea_meta = om.gsea(table, sets)
+        gsea_meta["available"] = True
+        gsea_meta["source_sha256"] = sources["genesets.gmt"][1].get("sha256")
 
     progress("与网络药理学靶点集合交叉")
     targets = (options or {}).get("targets") or []
@@ -54,6 +74,15 @@ def analyze(state, options, progress, encoded, captures=None):
         "pca": {
             "explained_variance_ratio": pca_result["explained_variance_ratio"],
             "n_components": pca_result["n_components"],
+            "state": "after_batch_adjustment" if pca_before else "as_uploaded",
+            "before_adjustment": (
+                {
+                    "explained_variance_ratio": pca_before["explained_variance_ratio"],
+                    "n_components": pca_before["n_components"],
+                }
+                if pca_before
+                else None
+            ),
         },
         "differential": {
             "n_tested": int(len(table)),
@@ -63,20 +92,33 @@ def analyze(state, options, progress, encoded, captures=None):
             "test": "Welch t（两组，等方差不假定）",
         },
         "target_cross": cross,
+        "batch_adjustment": batch_report,
+        "gsea": gsea_meta,
         "source_sha256": {
             "expression.csv": matrix_meta.get("sha256"),
             "samples.csv": groups_meta.get("sha256"),
+            "genesets.gmt": (sources.get("genesets.gmt") or (None, {}))[1].get("sha256"),
         },
         "evidence_level": "omics",
         "limitations": [
-            "单次切片分析，未建模批次与协变量；批次信息已记录但未校正，"
-            "未校正的批次结构可能抬高假阳性",
+            (
+                "已做批次位移校正（见 batch_adjustment），但**不是 ComBat**："
+                "未做方差/尺度校正，未建模协变量，分组只存在于单一批次的样本未校正"
+                if batch_report
+                else "单次切片分析，未做批次校正；批次名称已记录，"
+                "未校正的批次结构可能抬高假阳性"
+            ),
             "只有两组比较；多组设计需另行设计",
             "不下载 GEO / Expression Atlas，矩阵由研究者上传",
         ],
     }
 
-    outputs = {
+    outputs = {}
+    if gsea_table is not None:
+        outputs["tables/gsea.csv"] = gsea_table.to_csv(
+            index=False, lineterminator=chr(10)
+        ).encode()
+    outputs.update({
         "summary.json": encoded(summary),
         "tables/differential.csv": table.to_csv(index=False, lineterminator="\n").encode(),
         "tables/pca.csv": (
@@ -105,7 +147,13 @@ def analyze(state, options, progress, encoded, captures=None):
             + "\n"
         ).encode(),
         "report.md": _report(summary, table, cross).encode("utf-8"),
-    }
+    })
+    if batch_report:
+        # The uncorrected projection and the per-cell offsets sit next to the
+        # corrected ones, so "what did the correction do" is answerable from the
+        # archive alone.
+        outputs["tables/pca_uncorrected.csv"] = _pca_csv(pca_before)
+        outputs["tables/batch_cells.csv"] = _batch_cells_csv(batch_report)
     doc = _handoff(outputs, summary, table, cross)
     outputs["handoff.json"] = encoded(doc)
 
@@ -113,7 +161,45 @@ def analyze(state, options, progress, encoded, captures=None):
         from v3 import figures
 
         captures.update(figures.render_omics(table))
+        if gsea_table is not None:
+            captures.update(figures.gsea(outputs))
     return outputs
+
+
+def _pca_csv(pca_result):
+    """Same layout as ``tables/pca.csv``, for the other state of the matrix."""
+    lines = ["sample,pc1,pc2"]
+    lines += [
+        f"{row['sample']},{row['pc1']:.10g},{row['pc2']:.10g}"
+        for row in pca_result["coordinates"]
+    ]
+    return ("\n".join(lines) + "\n").encode()
+
+
+def _batch_cells_csv(batch_report):
+    """One row per batch × group cell: what was corrected, against what."""
+    lines = ["batch,group,n_samples,corrected,reference_batches,mean_abs_offset"]
+    offsets = batch_report.get("mean_abs_offset_per_batch") or {}
+    for cell in batch_report.get("cells") or []:
+        key = (
+            f"{cell['batch']}|{cell['group']}"
+            if cell.get("group")
+            else str(cell["batch"])
+        )
+        offset = offsets.get(key)
+        lines.append(
+            ",".join(
+                [
+                    str(cell["batch"]),
+                    str(cell.get("group") or ""),
+                    str(cell["n_samples"]),
+                    "true" if cell.get("corrected") else "false",
+                    "|".join(cell.get("reference_batches") or []),
+                    "" if offset is None else f"{float(offset):.6g}",
+                ]
+            )
+        )
+    return ("\n".join(lines) + "\n").encode()
 
 
 def _require(sources, name):
@@ -131,8 +217,19 @@ def load_uploads(project_id):
     from v3 import store
 
     sources = {}
-    for name, kind in (("expression.csv", "expression"), ("samples.csv", "samples")):
-        raw, meta, sha = store.upload(project_id, kind)
+    for name, kind, required in (
+        ("expression.csv", "expression", True),
+        ("samples.csv", "samples", True),
+        # Gene sets are optional: without them the route reports that GSEA was
+        # not run instead of substituting a library it does not own.
+        ("genesets.gmt", "genesets", False),
+    ):
+        try:
+            raw, meta, sha = store.upload(project_id, kind)
+        except ValueError:
+            if required:
+                raise
+            continue
         sources[name] = (
             raw,
             {
@@ -159,7 +256,16 @@ def _report(summary, table, cross):
         f"样本离群 {len(summary['quality_control']['sample_outliers'])} 个。**QC 只报告不删除。**",
         f"PCA 前两个主成分解释方差 "
         f"{summary['pca']['explained_variance_ratio'][0]:.1%} / "
-        f"{summary['pca']['explained_variance_ratio'][1]:.1%}。",
+        f"{summary['pca']['explained_variance_ratio'][1]:.1%}"
+        + (
+            "（校正后；校正前为 "
+            f"{summary['pca']['before_adjustment']['explained_variance_ratio'][0]:.1%} / "
+            f"{summary['pca']['before_adjustment']['explained_variance_ratio'][1]:.1%}，"
+            "两套坐标分别见 tables/pca.csv 与 tables/pca_uncorrected.csv）"
+            if summary["pca"].get("before_adjustment")
+            else "（未做批次校正）"
+        )
+        + "。",
         f"差异表达：检验 {summary['differential']['n_tested']} 个特征，"
         f"经 BH 校正（q < {summary['differential']['fdr']}）且 |log2FC| ≥ "
         f"{summary['differential']['log2_fold_change_threshold']} 的显著特征 "
@@ -177,6 +283,42 @@ def _report(summary, table, cross):
         "",
         "**限制**：" + "；".join(summary["limitations"]) + "。",
     ]
+    batch = summary.get("batch_adjustment")
+    if batch:
+        lines.append(
+            "批次处理："
+            + batch["method"]
+            + "；"
+            + batch["not"]
+            + f"；参与批次 {batch['batches_used']}。"
+            + batch.get("confounding_note", "")
+        )
+        if batch.get("not_separable_samples"):
+            lines.append(
+                "以下样本所属分组只出现在一个批次，位移与生物学无法分离，故原样未改："
+                + "、".join(batch["not_separable_samples"])
+                + "。"
+            )
+        if batch.get("group_mean_max_shift") is not None:
+            lines.append(
+                "分组总均值的最大位移："
+                f"{batch['group_mean_max_shift']:.3g}（应为 0，非 0 说明实现有误）。"
+                + (
+                    "逐单元校正情况见 tables/batch_cells.csv。"
+                    if batch.get("cells")
+                    else ""
+                )
+            )
+    gsea = summary.get("gsea") or {}
+    if gsea.get("available"):
+        lines.append(
+            f"GSEA（preranked，{gsea['permutations']} 次置换，种子 {gsea['seed']}）："
+            f"输入 {gsea['gene_sets_input']} 个基因集，可检验 {gsea['gene_sets_tested']} 个，"
+            f"跳过 {gsea['skipped']}。{gsea['note']}"
+        )
+    else:
+        lines.append("GSEA：" + (gsea.get("reason") or "未做"))
+
     return "\n".join(lines)
 
 

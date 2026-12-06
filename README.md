@@ -48,7 +48,9 @@
 - **AI 只能提案**：LLM 侧只注册只读/提案工具，参数受 `extra="forbid"` 校验；
   越权调用抛 `RoleError`；三个 provider 走同一协议（不假装三套）。
 - **证据链**：归档含 `source-index.json`（逐文件 URL+SHA-256）与 `manifest.json`（版本+实现哈希）。
-- **分级复算**：`byte-identical` / `numerically-equivalent`（上报最大相对偏差）/ `divergent` / `uncomparable`。
+- **分级复算**：`byte-identical` / `numerically-equivalent`（上报最大相对偏差）/
+  `renderer-equivalent`（归档记录的渲染器版本与当前不同，按归档自己的版本复现，并写明两个版本号）/
+  `divergent` / `uncomparable`。
 - **数据卡与模型卡**：靶点白名单、终点定义、特征顺序、划分方式、校准状态、明确不适用清单。
 - **湿实验交接**：`ycg-handoff/1`，每条命题带 `falsifier`，`signed_by_platform` 恒为 `false`。
 - **离线性**：`YCG_OFFLINE=1` 只读缓存；缺缓存即报错并**点名 URL**，不做替代。
@@ -100,13 +102,17 @@ v3/store.py               SQLite：projects / tasks / events / structures / feed
 ## 5. 测试与验证
 
 ```bash
-python -m pytest v3/tests -q -m "not network"   # 875 passed, 3 skipped, 9 deselected（239 s）
+python -m pytest v3/tests -q -m "not network"   # 885 passed, 5 skipped, 9 deselected（339 s）
 python -m pytest v3/tests -q                    # 含 9 项联网用例
 python -m v3.e2e_demo                           # 端到端：byte-identical，6 成员，偏差 0.0
 python -m v3.eval_retrieval                     # 检索评估，输出即 v3/docs/RAG-EVAL.md
 python -m v3.free_energy --series e.csv --unit kJ/mol   # 收敛退出 0，否则 2
 python v3/tests/stress_probe.py http://127.0.0.1:8000   # 需运行中的服务
 ```
+
+上表的 885 项是在提交 `991b0d3` 的源码、Windows + CPython 3.13.9 上实跑得到的；
+CI 用锁定环境（CPython 3.12 + `v3/requirements.txt`），两处的 passed 数会因跳过的
+可选引擎不同而不同，所以数量本身不是结论——跑的是哪棵树、在哪个环境上跑，才是。
 
 联网用例由 `v3/tests/conftest.py` 的 `NETWORK_MODULES` 清单标记：`-m "not network"` 给确定性
 跑法，`YCG_OFFLINE=1` 自动跳过并写明原因。上游偶发 500/超时时，报错带 URL 与尝试次数。

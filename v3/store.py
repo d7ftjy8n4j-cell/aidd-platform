@@ -99,11 +99,21 @@ def submit(key: str, plan: dict, reviewer: str, options: dict | None = None) -> 
         issue = route_issue(project_row["question"], plan)
         if issue:
             raise ValueError(issue)
+        from v3 import orchestrator
+
+        # 角色序列存进归档记录：审阅者能直接看到本次选了哪些角色、为什么，
+        # 以及其余角色为什么被跳过——而不是事后去猜这条路线走过哪些环节。
+        review["role_plan"] = orchestrator.plan_roles(
+            project_row["question"], plan["route"]
+        )
         options = options or {}
         if plan["route"] == "redock":
             snapshot = options.get("structure_snapshot")
+            engine = options.get("engine", "vina")
             if (
-                set(options) != {"structure_snapshot"}
+                set(options) - {"structure_snapshot", "engine", "plip"}
+                or engine not in {"vina", "smina"}
+                or not isinstance(options.get("plip", False), bool)
                 or not c.execute(
                     "SELECT 1 FROM structures WHERE project=? AND snapshot=?",
                     (key, snapshot),
@@ -130,11 +140,14 @@ def submit(key: str, plan: dict, reviewer: str, options: dict | None = None) -> 
                 if not 2 <= len(term) <= 500:
                     raise ValueError("search_term 长度须在 2-500 字符之间")
         elif plan["route"] == "screen":
-            allowed = {"max_screen", "top_k", "ro5_only", "ranking", "candidates_sha"}
+            allowed = {"max_screen", "top_k", "ro5_only", "ranking", "candidates_sha",
+                       "projection"}
             if set(options) - allowed:
                 raise ValueError(
-                    "筛选路线只接受 max_screen、top_k、ro5_only、ranking、candidates_sha"
+                    "筛选路线只接受 max_screen、top_k、ro5_only、ranking、candidates_sha、projection"
                 )
+            if "projection" in options and options["projection"] not in ("pca", "umap"):
+                raise ValueError("projection 只能是 pca 或 umap")
             if "max_screen" in options and not 100 <= options["max_screen"] <= 10_000:
                 raise ValueError("max_screen 必须是 100–10000 的整数")
             if "top_k" in options and not 10 <= options["top_k"] <= 200:
@@ -149,6 +162,58 @@ def submit(key: str, plan: dict, reviewer: str, options: dict | None = None) -> 
                     (key, options["candidates_sha"]),
                 ).fetchone():
                     raise ValueError("请先上传化合物库并确认其摘要")
+        elif plan["route"] == "omics":
+            if set(options) - {"batch_adjust"}:
+                raise ValueError("组学路线只接受 batch_adjust；表达矩阵与基因集由上传入口提供")
+            if "batch_adjust" in options and not isinstance(options["batch_adjust"], bool):
+                raise ValueError("batch_adjust 必须是布尔值")
+        elif plan["route"] == "docking_batch":
+            from v3.docking_batch import options_from
+
+            try:
+                options_from(options)
+            except ValueError as exc:
+                raise ValueError(str(exc)) from exc
+            for kind in ("dock-receptor", "dock-ligands"):
+                if not c.execute(
+                    "SELECT 1 FROM uploads WHERE project=? AND kind=?", (key, kind)
+                ).fetchone():
+                    raise ValueError("请先上传受体 PDB 与配体库（SDF 或 SMILES）")
+        elif plan["route"] == "md":
+            allowed = {"ps", "seed"}
+            if set(options) - allowed:
+                raise ValueError("分子动力学路线只接受 ps、seed")
+            if "ps" in options:
+                length = options["ps"]
+                if type(length) not in (int, float) or not 0 < length <= 100:
+                    raise ValueError("ps 必须是 0–100 之间的数值")
+            if "seed" in options:
+                seed = options["seed"]
+                if type(seed) is not int or not 0 <= seed <= 2**31 - 1:
+                    raise ValueError("seed 必须是 0 至 2^31-1 的整数")
+            for kind in ("md-receptor", "md-ligand"):
+                if not c.execute(
+                    "SELECT 1 FROM uploads WHERE project=? AND kind=?", (key, kind)
+                ).fetchone():
+                    raise ValueError("请先上传受体 PDB 与配体 SDF")
+        elif plan["route"] == "generate":
+            allowed = {"epochs", "n_generate", "temperature", "threads"}
+            extra = set(options) - allowed
+            if extra:
+                raise ValueError(
+                    "分子生成路线只接受 epochs、n_generate、temperature、threads"
+                    f"（收到 {sorted(extra)}）"
+                )
+            bounds = {"epochs": (1, 60), "n_generate": (1, 1000),
+                      "temperature": (0.3, 1.6), "threads": (1, 16)}
+            for name, (low, high) in bounds.items():
+                if name in options:
+                    value = options[name]
+                    if type(value) not in (int, float) or not low <= value <= high:
+                        raise ValueError(f"{name} 必须在 [{low}, {high}] 内")
+            for name in ("epochs", "n_generate", "threads"):
+                if name in options and type(options[name]) is not int:
+                    raise ValueError(f"{name} 必须是整数")
         elif options:
             raise ValueError("当前路线不接受附加计算参数")
         try:
@@ -212,6 +277,21 @@ def add_upload(project_id: str, kind: str, raw: bytes, meta: dict) -> str:
             (project_id, kind, key, raw, json.dumps(meta, ensure_ascii=False, sort_keys=True), now()),
         )
     return key
+
+
+def uploads(project_id: str, kind: str) -> list[tuple[bytes, dict, str]]:
+    """Every uploaded file of one kind, oldest first.
+
+    The literature route indexes all uploaded papers, so it needs the list; the
+    single-file routes keep using `upload` and get the newest one.
+    """
+    with db() as c:
+        rows = c.execute(
+            "SELECT payload, meta, sha FROM uploads WHERE project=? AND kind=? "
+            "ORDER BY rowid",
+            (project_id, kind),
+        ).fetchall()
+    return [(row["payload"], json.loads(row["meta"]), row["sha"]) for row in rows]
 
 
 def upload(project_id: str, kind: str) -> tuple[bytes, dict, str]:

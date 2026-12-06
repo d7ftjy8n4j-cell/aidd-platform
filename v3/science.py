@@ -15,6 +15,7 @@ from typing import Callable
 import pandas as pd
 from rdkit import Chem
 from v3.bootstrap import PHARM, ROOT
+from v3.dataservices import default_client
 
 if not (PHARM / "lab/research.py").is_file():
     raise RuntimeError("Run python -m v3.bootstrap first")
@@ -31,6 +32,253 @@ CANDIDATES_SHA = "22005ea86e30cbd0e3f697e613e3c23004d0e0ac92e124a3001b0614976091
 CHECKOUT_SHA = "b61f866d26929fdc922dcc7b60454dfe86f3dc35da8ed53536614fcae7324193"
 EXPORT_SHA = "79068a1ed591d3ee650101057d70c288424df38456d5702ded7c9fc4e479c70c"
 CASE = {"herb": "甘草", "doid": "DOID:9352", "ob_min_pct": 30, "dl_min": 0.18}
+
+#: Card text is a claim about scope, so it is fixed here rather than assembled
+#: per run: a model that quietly widens its own scope between runs is worse than
+#: no card at all.
+DATASET_NAME = "ChEMBL 人类 EGFR IC50 活性快照"
+DATASET_LIMITATIONS = (
+    "单一历史快照：精确 ChEMBL release 未确定，也没有时间外推验证。",
+    "标签只来自 IC50 一个终点；未混入 Ki/Kd/EC50，但也未跨终点校准。",
+    "只覆盖同一数据库内部的骨架外推，不代表跨实验室或前瞻性预测能力。",
+)
+DATASET_LICENCE = "ChEMBL 数据 CC BY-SA 3.0；精确 release 未确定，公开使用前需补查"
+MODEL_LIMITATIONS = (
+    "随机森林在训练范围外只做外推，卡片不提供不确定度区间。",
+    "概率未校准：单棵树投票均值不是经过频率校准的概率。",
+    "适用域只有逐描述符的训练范围检查，偏宽，不能代替相似性域。",
+)
+MODEL_INTENDED_USE = (
+    "在同一历史快照衍生的问题上做候选排序与优先级比较。",
+    "为湿实验选择提供待验证假设，不提供疗效结论。",
+)
+MODEL_OUT_OF_SCOPE = (
+    "临床疗效、毒性或安全性判断。",
+    "未在卡片登记的靶点；EGFR 模型不得迁移到其他激酶。",
+    "把骨架留出 AUC 当作前瞻性预测性能或外部验证结果。",
+)
+
+
+def training_cards(*, card, metrics, meta, model_id, route):
+    """Build the dataset/model card pair for one training run.
+
+    Everything here is measured upstream — ``card`` is the exported model, the
+    ``metrics`` and ``cleaning`` stages come from the same benchmark call, and
+    ``meta`` is the archived snapshot metadata. Nothing is filled in by hand.
+    """
+    from v3 import cards as cardmod
+
+    cleaned = metrics["n_train"] + metrics["n_test"]
+    dataset = cardmod.dataset_card(
+        name=DATASET_NAME,
+        source={
+            "url": meta.get("url")
+            or "https://www.ebi.ac.uk/chembl/api/data/activity.json"
+            "?target_chembl_id=CHEMBL203&standard_type=IC50",
+            "method": meta.get("method")
+            or f"chembl_webresource_client {meta.get('chembl_client_version', '未知')} 一次性导出",
+            "retrieved_utc": meta["created_utc"],
+            "sha256": card["source_sha256"],
+        },
+        target=card["target"],
+        endpoint={
+            "activity_type": "IC50",
+            "unit": "nM",
+            "definition": "pIC50 = 9 - log10(IC50[nM])；阳性 pIC50 ≥ 6，阴性 ≤ 5，5–6 之间排除",
+        },
+        labels={
+            "positive": "pIC50 ≥ 6（IC50 ≤ 1 μM）",
+            "negative": "pIC50 ≤ 5（IC50 ≥ 10 μM）",
+            "excluded": "5 < pIC50 < 6 的中间活性，以及清洗阶段剔除的重复或冲突记录",
+        },
+        counts={
+            "rows_in_file": int(meta.get("n_records") or cleaned),
+            "molecules_after_cleaning": cleaned,
+            "train": metrics["n_train"],
+            "test": metrics["n_test"],
+            "test_positive": metrics["n_test_positive"],
+        },
+        cleaning=metrics["cleaning"],
+        split={
+            "method": card["split_method"],
+            "shared_scaffolds": metrics["shared_scaffolds"],
+        },
+        licence=DATASET_LICENCE,
+        limitations=DATASET_LIMITATIONS,
+        member="data/activities.csv",
+    )
+    model = cardmod.model_card(
+        model_sha256=model_id,
+        route=route,
+        target=card["target"],
+        endpoint=card["endpoint"],
+        threshold=metrics["threshold"],
+        features=card["features"],
+        feature_source="utils.teach_lab.DESCRIPTOR_NAMES",
+        hyperparameters=card["parameters"],
+        dataset={
+            "card_sha256": cardmod.digest(dataset),
+            "member": "cards/dataset-card.json",
+            "split": card["split_method"],
+            "n_train": metrics["n_train"],
+            "n_test": metrics["n_test"],
+            "n_test_positive": metrics["n_test_positive"],
+        },
+        metrics={key: metrics[key] for key in (
+            "roc_auc", "average_precision", "balanced_accuracy")},
+        calibration={
+            "state": "uncalibrated",
+            "method": "未对森林投票均值做任何校准；egfr_external 路线另做了冻结模型的正则化 sigmoid 校准",
+        },
+        applicability_domain={
+            "rule": f"每个描述符都要落在训练范围 [{len(card['training_ranges'])} 个区间] 内；"
+                    "screen 路线另行加最大 Tanimoto 相似性判据",
+            "training_ranges": card["training_ranges"],
+        },
+        intended_use=MODEL_INTENDED_USE,
+        out_of_scope=MODEL_OUT_OF_SCOPE,
+        limitations=MODEL_LIMITATIONS,
+        member="cards/model-card.json",
+    )
+    return dataset, model
+
+
+def attach_training_cards(output, summary, *, card, metrics, meta, model_id, route):
+    """Write both cards into the archive and record their digests in the summary."""
+    from v3 import cards as cardmod
+
+    dataset, model = training_cards(
+        card=card, metrics=metrics, meta=meta, model_id=model_id, route=route
+    )
+    output["cards/dataset-card.json"] = cardmod.dumps(dataset)
+    output["cards/model-card.json"] = cardmod.dumps(model)
+    output["cards/model-card.md"] = cardmod.to_markdown(model).encode()
+    summary["dataset_card_sha256"] = cardmod.digest(dataset)
+    summary["model_card_sha256"] = cardmod.digest(model)
+    return dataset, model
+def attach_gnn_cards(output, summary, *, card, metrics, meta, model_id):
+    """Cards for the graph model.
+
+    ``training_cards`` cannot be reused: it reads the forest's 12-descriptor
+    ordering and its sklearn hyperparameters, and a GNN has neither. The two
+    builder functions below are the same ones, fed with what this run measured,
+    so both routes emit the same card schema and a reviewer can diff them.
+    """
+    from v3 import cards as cardmod
+
+    cleaned = metrics["n_train"] + metrics["n_test"]
+    dataset = cardmod.dataset_card(
+        name=DATASET_NAME,
+        source={
+            "url": meta.get("url")
+            or "https://www.ebi.ac.uk/chembl/api/data/activity.json"
+            "?target_chembl_id=CHEMBL203&standard_type=IC50",
+            "method": meta.get("method")
+            or f"chembl_webresource_client {meta.get('chembl_client_version', '未知')} 一次性导出",
+            "retrieved_utc": meta["created_utc"],
+            "sha256": card["source_sha256"],
+        },
+        target=card["target"],
+        endpoint={
+            "activity_type": "IC50",
+            "unit": "nM",
+            "definition": "pIC50 = 9 - log10(IC50[nM])；阳性 pIC50 ≥ 6，阴性 ≤ 5，5–6 之间排除",
+        },
+        labels={
+            "positive": "pIC50 ≥ 6（IC50 ≤ 1 μM）",
+            "negative": "pIC50 ≤ 5（IC50 ≥ 10 μM）",
+            "excluded": "5 < pIC50 < 6 的中间活性，以及清洗阶段剔除的重复或冲突记录",
+        },
+        counts={
+            "rows_in_file": int(meta.get("n_records") or cleaned),
+            "molecules_after_cleaning": cleaned,
+            "train": metrics["n_train"],
+            "test": metrics["n_test"],
+            "test_positive": metrics["n_test_positive"],
+        },
+        cleaning=metrics["cleaning"],
+        split={
+            "method": card["split"]["method"],
+            "shared_scaffolds": metrics["shared_scaffolds"],
+        },
+        licence=DATASET_LICENCE,
+        limitations=DATASET_LIMITATIONS,
+        member="data/activities.csv",
+    )
+    model = cardmod.model_card(
+        model_sha256=model_id,
+        route="gnn",
+        target=card["target"],
+        endpoint=card["endpoint"],
+        threshold=metrics["threshold"],
+        features=[
+            f"atom: {card['featurisation']['atom_dim']} 维（元素 / 度 / 形式电荷 / 杂化 / 氢数 one-hot + 芳香性 + 成环）",
+            f"bond: {card['featurisation']['bond_dim']} 维（键型 one-hot + 共轭 + 成环）",
+            "graph: 逐键双向边；单原子分子加自环",
+        ],
+        feature_source="v3.gnn.ATOM_FEATURE_NAMES / BOND_FEATURE_NAMES",
+        hyperparameters={
+            "architecture": card["architecture"],
+            "framework": card["framework"],
+            "training": {
+                key: card["training"][key]
+                for key in (
+                    "epochs_requested",
+                    "epochs_run",
+                    "best_epoch",
+                    "patience",
+                    "batch_size",
+                    "learning_rate",
+                    "weight_decay",
+                    "pos_weight",
+                )
+            },
+            "seed": card["seed"],
+            "torch_threads": card["torch_threads"],
+        },
+        dataset={
+            "card_sha256": cardmod.digest(dataset),
+            "member": "cards/dataset-card.json",
+            "split": card["split"]["method"],
+            "n_train": metrics["n_train"],
+            "n_test": metrics["n_test"],
+            "n_test_positive": metrics["n_test_positive"],
+        },
+        metrics={
+            key: metrics[key]
+            for key in ("roc_auc", "average_precision", "balanced_accuracy")
+        },
+        calibration={
+            "state": "uncalibrated",
+            "method": "未对 GNN 输出做任何校准；阈值 0.5 只沿用与森林一致的报告口径",
+        },
+        applicability_domain={
+            "rule": "逐描述符训练范围只用于外推提示；留出集到训练集的最近邻 Tanimoto 分布写在模型卡上",
+            "training_ranges": card["training_ranges"],
+            "proximity": card["proximity"],
+        },
+        intended_use=MODEL_INTENDED_USE,
+        out_of_scope=(
+            "临床疗效、毒性或安全性判断。",
+            "未在卡片登记的靶点；EGFR 图模型不得迁移到其他激酶。",
+            "把骨架留出 AUC 当作前瞻性预测性能，或把输出概率当作已校准的活性概率。",
+        ),
+        limitations=(
+            "单次骨架留出，来自同一历史快照；无前瞻验证。",
+            "概率未校准，输出不能直接读作活性概率。",
+            "CPU 单线程训练，超参数未做系统搜索。",
+            "权重以纯数字保存，跨 torch 版本重放可能出现浮点级差异。",
+        ),
+        member="cards/model-card.json",
+    )
+    output["cards/dataset-card.json"] = cardmod.dumps(dataset)
+    output["cards/model-card.json"] = cardmod.dumps(model)
+    output["cards/model-card.md"] = cardmod.to_markdown(model).encode()
+    summary["dataset_card_sha256"] = cardmod.digest(dataset)
+    summary["model_card_sha256"] = cardmod.digest(model)
+    return dataset, model
+
+
 ROUTES = {
     "network": [
         "甘草与 DOID:9352 交集",
@@ -58,6 +306,16 @@ ROUTES = {
         "按骨架分组划分样本并现场训练随机森林",
         "导出模型、留出预测与完整分组",
     ],
+    "gnn": [
+        "核实人类 EGFR 与 IC50 单位",
+        "按与随机森林完全相同的骨架划分训练靶点专属图神经网络",
+        "导出纯数字权重、留出预测与可并排比较的指标",
+    ],
+    "generate": [
+        "读取语料并构建字符级 SMILES 词表",
+        "训练字符级 LSTM 并按温度采样结构",
+        "逐条过滤：可解析、Lipinski、结构警报、与语料不重复",
+    ],
     "screen": [
         "训练骨架留出模型并绑定靶点与终点",
         "排除与训练集重叠的结构后对候选集批量打分",
@@ -77,6 +335,16 @@ ROUTES = {
         "读取表达矩阵与样本分组并做质量检查",
         "按数据类型选择归一化与检验方法",
         "主成分分析、差异表达与靶点交叉",
+    ],
+    "md": [
+        "上传受体结构与配体，核对来源与版本",
+        "溶剂化、加氢、能量最小化与短时长生产模拟",
+        "报告骨架 RMSD、回转半径、表面可及面积上界与势能",
+    ],
+    "docking_batch": [
+        "上传受体结构与配体库，核对原子、链与三维构象",
+        "在研究者给定的搜索盒中逐配体对接（失败逐条列出）",
+        "按同一引擎、同一盒子内的评分排序并交接可证伪命题",
     ],
 }
 
@@ -115,102 +383,25 @@ def versions() -> dict:
     }
 
 
-class _TimeoutProxy:
-    """Stand-in for `requests` that forces a read timeout.
-
-    Pharm-Lab pins `timeout=(6, 30)` inside `lab.research.fetch`, and bootstrap
-    verifies that file's SHA-256, so the value cannot be edited there. Wrapping
-    the module overrides only the timeout: request construction, method choice
-    and Open Targets bodies stay byte-identical.
-    """
-
-    __slots__ = ("_module", "_timeout")
-
-    def __init__(self, module, timeout):
-        self._module = module
-        self._timeout = timeout
-
-    def get(self, *args, **kwargs):
-        kwargs["timeout"] = self._timeout
-        return self._module.get(*args, **kwargs)
-
-    def post(self, *args, **kwargs):
-        kwargs["timeout"] = self._timeout
-        return self._module.post(*args, **kwargs)
-
-    def __getattr__(self, name):
-        return getattr(self._module, name)
-
-
-def http_timeout():
-    """(connect, read) seconds. Scientific snapshots can exceed 200 MB."""
-    raw = os.getenv("YCG_HTTP_TIMEOUT")
-    if raw:
-        parts = [p.strip() for p in raw.split(",")]
-        try:
-            if len(parts) == 2:
-                connect, read = (float(p) for p in parts)
-                if 1 <= connect <= 600 and 1 <= read <= 3600:
-                    return (connect, read)
-            elif len(parts) == 1:
-                read = float(parts[0])
-                if 1 <= read <= 3600:
-                    return (min(10.0, read), read)
-        except ValueError:
-            pass
-    return (10.0, 180.0)
-
-
-def http_retries():
-    raw = os.getenv("YCG_HTTP_RETRIES")
-    try:
-        value = int(raw) if raw else 4
-    except ValueError:
-        return 4
-    return value if 1 <= value <= 10 else 4
-
-
 def fetch_source(url: str, params=None):
-    """Fetch an upstream snapshot with a configurable timeout and backoff.
+    """Fetch one upstream document through the platform's data service.
 
-    The read timeout is raised well above Pharm-Lab's embedded 30 s because
-    raw.githubusercontent.com regularly needs >30 s for the pinned TCMSP and
-    UniProt exports. A deadline-exceeded fetch must say which URL failed and how
-    long it waited, otherwise a slow network looks like a data error.
+    The policy — cache, per-host rate limit, bounded retry with backoff, raw
+    digest and upstream version — lives in `v3/dataservices.py` so every route
+    inherits the same behaviour instead of each deciding for itself. This
+    function stays as the seam the routes already call and returns the
+    `(raw, meta)` pair they expect.
+
+    A permanent status such as 404 is re-raised unchanged: retrying cannot help
+    and wrapping it would hide the cause. Exhausted retries raise
+    `DataServiceError`, naming the URL, the attempt count and how long it
+    waited, because a slow network must not look like a data error.
     """
-    timeout = http_timeout()
-    attempts = http_retries()
-    original = research.requests
-    research.requests = _TimeoutProxy(original, timeout)
-    try:
-        for attempt in range(attempts):
-            started = time.monotonic()
-            try:
-                return research.fetch(url, params)
-            except (requests.Timeout, requests.ConnectionError, requests.HTTPError) as exc:
-                elapsed = time.monotonic() - started
-                response = getattr(exc, "response", None)
-                retryable = response is None or response.status_code in (
-                    429, 500, 502, 503, 504,
-                )
-                # A permanent status (e.g. 404) is a data/contract problem, not a
-                # network problem: retrying cannot help and wrapping it would hide
-                # the original exception type from callers.
-                if not retryable:
-                    raise
-                if attempt == attempts - 1:
-                    raise RuntimeError(
-                        f"数据源获取失败：{url}（第 {attempt + 1}/{attempts} 次，"
-                        f"耗时 {elapsed:.1f}s，超时设置 read={timeout[1]:g}s）。"
-                        f"{type(exc).__name__}。可通过 YCG_HTTP_TIMEOUT 调大超时，"
-                        "或在网络受限时改用离线快照复算。"
-                    ) from exc
-                time.sleep(min(2 ** attempt, 30))
-    finally:
-        research.requests = original
+    document = default_client().get(url, params)
+    return document.raw, document.meta
 
 
-def trained_handoff(output, metrics, model_id):
+def trained_handoff(output, metrics, model_id, route="egfr_rf"):
     """Hand off a scaffold-held-out model, including its class imbalance.
 
     This model was trained on a snapshot where actives dominate the held-out
@@ -267,7 +458,7 @@ def trained_handoff(output, metrics, model_id):
         ),
     ]
     return ho.build(
-        "egfr_rf",
+        route,
         output,
         propositions,
         assays,
@@ -405,6 +596,18 @@ def run(
         from v3.omics_route import analyze
 
         return analyze(state, options, progress, encoded, captures)
+    if route == "md":
+        from v3.md_route import analyze
+
+        return analyze(state, options, progress, encoded, captures)
+    if route == "docking_batch":
+        from v3.docking_batch import analyze
+
+        return analyze(state, options, progress, encoded, captures)
+    if route == "generate":
+        from v3.generate_route import analyze
+
+        return analyze(state, options, progress, encoded, captures)
     if route == "network":
         from v3.network import analyze
 
@@ -412,9 +615,7 @@ def run(
     if route == "redock":
         from v3.redocking import calculate
 
-        return calculate(
-            sources, options.get("structure_snapshot"), progress, encoded, captures
-        )
+        return calculate(sources, options, progress, encoded, captures)
     output = {}
 
     def table(key, frame):
@@ -435,6 +636,7 @@ def run(
             ("drug_mapping", drug_audit),
             ("disease_mapping", disease_audit),
             ("intersection", pd.DataFrame({"gene": shared})),
+            ("target_sets", _target_sets(drug, disease)),
         ]:
             table(name, df)
         summary.update(
@@ -458,6 +660,7 @@ def run(
             output["report.md"] = (
                 "本次交集未支持 EGFR，停止靶点衔接。见映射审计与交集表。".encode()
             )
+            _attach_overlap_figure(output, captures, route)
             return output
 
     if route == "egfr_external":
@@ -517,6 +720,15 @@ def run(
         model_id = digest(output["model.json"])
         table("model_membership", membership)
         summary.update(model_id=model_id, **metrics)
+        attach_training_cards(
+            output,
+            summary,
+            card=card,
+            metrics=metrics,
+            meta=meta,
+            model_id=model_id,
+            route=route,
+        )
         output["summary.json"] = encoded(summary)
         output["report.md"] = (
             f"# EGFR 骨架留出验证 · 待作者审核\n\n训练 {metrics['n_train']} 个分子，"
@@ -534,6 +746,59 @@ def run(
             from v3 import figures
 
             captures.update(figures.render_model(output))
+        return output
+    if route == "gnn":
+        from v3 import gnn as gnnmod
+        status = gnnmod.available()
+        if not status["available"]:
+            raise ValueError(status["reason"])
+        progress("按与随机森林同一骨架划分训练靶点专属图神经网络")
+        card, membership, metrics = gnnmod.benchmark(csv)
+        output["model.json"] = encoded(card)
+        model_id = digest(output["model.json"])
+        table("model_membership", membership)
+        summary.update(
+            model_id=model_id,
+            framework=card["framework"],
+            architecture=card["architecture"],
+            featurisation=card["featurisation"]["schema"],
+            proximity=card["proximity"],
+            **metrics,
+        )
+        attach_gnn_cards(
+            output, summary, card=card, metrics=metrics, meta=meta, model_id=model_id
+        )
+        output["summary.json"] = encoded(summary)
+        output["report.md"] = (
+            f"# EGFR 靶点专属图神经网络 · 待作者审核\n\n"
+            f"训练 {metrics['n_train']} 个分子，测试 {metrics['n_test']} 个。"
+            f"划分与 `egfr_rf` 路线**完全相同**（留出集签名 "
+            f"`{card['split']['signature'][:16]}…`，骨架交集 "
+            f"{metrics['shared_scaffolds']}），所以两条路线的指标可以直接并排比较，"
+            "而不是各自切分后的近似对比。\n\n"
+            f"- ROC-AUC {metrics['roc_auc']:.4f}\n"
+            f"- 平均精确率 {metrics['average_precision']:.4f}\n"
+            f"- 固定阈值 0.5 的平衡准确率 {metrics['balanced_accuracy']:.4f}"
+            f"（留出 {metrics['n_test_positive']} 阳性 / "
+            f"{metrics['n_test'] - metrics['n_test_positive']} 阴性）\n\n"
+            f"共训练 {metrics['epochs_run']} 轮（最佳第 {metrics['best_epoch']} 轮，"
+            f"早停耐心 {card['training']['patience']}），CPU 单线程，"
+            f"可训练参数 {metrics['parameters']} 个。墙钟耗时不计入归档（不可复现）。\n\n"
+            f"模型 SHA-256 为 `{model_id}`。权重以纯数字写进 `model.json`，"
+            "不依赖 pickle，脱离训练环境也能重算；逐分子划分与预测见 "
+            "`tables/model_membership.csv`。\n\n"
+            "## 口径\n\n"
+            "单次骨架留出只验证同一历史快照内的结构外推，不是前瞻性性能，"
+            "也与外部测定无关。输出概率未校准，0.5 只是与森林一致的报告口径，"
+            "不是可用的筛选阈值。留出集到训练集的最近邻 Tanimoto 中位数为 "
+            f"{card['proximity']['test_median']:.3f}（5 分位 "
+            f"{card['proximity']['test_p05']:.3f}），这是邻近度读数，不是适用域证明。\n"
+        ).encode()
+        from v3 import handoff as ho
+
+        doc = trained_handoff(output, metrics, model_id, route="gnn")
+        ho.attach_levels(output, doc)
+        output["handoff.json"] = encoded(doc)
         return output
     if route == "screen":
         from v3.screen import analyze as screen_analyze
@@ -590,6 +855,30 @@ def run(
         or not all(math.isfinite(x) for x in feats.values())
     ):
         raise ValueError("分子描述符计算失败")
+    from v3 import entities
+
+    # Identity is decided by identifiers, never by a label. Both records carry
+    # whatever could not be reconciled, so a reviewer sees the stereo or
+    # cross-source disagreement instead of a silently chosen value.
+    target_identity = entities.target(
+        gene_symbol="EGFR",
+        uniprot=ids,
+        chembl_target=target["target_chembl_id"],
+        entrez_gene=1956,
+        organism_tax_id=target["tax_id"],
+        target_type=target["target_type"],
+    )
+    reference_identity = entities.compound(
+        isomeric_smiles=Chem.MolToSmiles(mol),
+        inchikey=key,
+        pubchem_cid=props[0]["CID"],
+        chembl_molecule="CHEMBL50",
+        name="CHEMBL50",
+    )
+    identity_problems = entities.unresolved(reference_identity) + entities.unresolved(
+        target_identity
+    )
+
     evidence = {
         "molecule": "CHEMBL50",
         "pubchem_cid": 5280343,
@@ -605,6 +894,10 @@ def run(
         "target_source": "sources/chembl-target.json",
         "identity_source": "sources/pubchem-identity.json",
         "evidence_type": "archived_database_measurement",
+        "identity": {
+            "target": target_identity.as_dict(),
+            "reference": reference_identity.as_dict(),
+        },
     }
     output["reference.json"] = encoded(evidence)
     evidence_id = digest(output["reference.json"])
@@ -612,6 +905,8 @@ def run(
         reference="CHEMBL50",
         reference_evidence_id=evidence_id,
         descriptor_count=len(feats),
+        identity=evidence["identity"],
+        identity_problems=identity_problems,
     )
     output["summary.json"] = encoded(summary)
     from v3 import handoff as ho
@@ -625,6 +920,13 @@ def run(
             "EGFR 在交集中，跨库对应 UniProt P00533、Entrez 1956 和 CHEMBL203。详见 tables/ 下的原始映射审计。",
             "",
         ]
+    if identity_problems:
+        lines += [
+            "**标识核对提示**："
+            + "；".join(f"{p['code']}：{p['detail']}" for p in identity_problems)
+            + "。相关结论须先解决这些差异。",
+            "",
+        ]
     lines += [
         f"参考分子 CHEMBL50 的存档 IC50 为 {value:g} nM。PubChem CID 5280343 与该结构的完整 InChIKey 相同。",
         f"AIDD 从存档 SMILES 计算 {len(feats)} 个描述符。结果见 reference.json，证据 SHA-256 为 {evidence_id}。",
@@ -633,4 +935,32 @@ def run(
     ]
     output["report.md"] = "\n".join(lines).encode()
     ho.attach_levels(output, doc)
+    if route == "herb_disease":
+        _attach_overlap_figure(output, captures, route)
     return output
+
+
+def _attach_overlap_figure(output, captures, route):
+    """Render the two-set Venn when the route has both sides of the intersection."""
+    if captures is None:
+        return
+    from v3 import figures
+
+    captures.update(figures.render(route, output))
+
+
+def _target_sets(drug, disease):
+    """Both sides of the intersection as one long table.
+
+    A Venn diagram needs the sets, not just the overlap: drawing one from an
+    intersection-only table would be an estimate. Written here so the figure and
+    the counts come from the same archived rows.
+    """
+    frame = pd.concat(
+        [
+            pd.DataFrame({"side": "drug", "gene": sorted(set(drug.gene))}),
+            pd.DataFrame({"side": "disease", "gene": sorted(set(disease.gene))}),
+        ],
+        ignore_index=True,
+    )
+    return frame

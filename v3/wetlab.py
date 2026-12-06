@@ -82,12 +82,60 @@ def _initial_guess(doses, values):
     return [bottom, top, max(midpoint, 1e-12), 1.0]
 
 
-def fit_dose_response(doses, values):
+def _ec50_interval(doses, values, *, n_boot=200, seed=7):
+    """Bootstrap the EC50 by resampling the measured concentrations.
+
+    Nonparametric over the observed points, which is the only resampling the data
+    supports: there are no replicates to resample within, and assuming a noise
+    model to do it instead would be an assumption the fit does not earn. Returns
+    ``(interval, record)``; the interval is None when fewer than half the resamples
+    refit successfully, because a percentile from a minority of successes is not an
+    interval.
+    """
+    rng = np.random.default_rng(seed)
+    n = len(doses)
+    recovered = []
+    for _ in range(n_boot):
+        index = rng.integers(0, n, n)
+        sampled_doses = doses[index]
+        sampled_values = values[index]
+        if len(np.unique(sampled_doses)) < 4:
+            continue
+        try:
+            popt, _ = curve_fit(
+                four_pl,
+                sampled_doses,
+                sampled_values,
+                p0=_initial_guess(sampled_doses, sampled_values),
+                maxfev=20000,
+            )
+        except (RuntimeError, ValueError, TypeError):
+            continue
+        _bottom, _top, ec50, hill = (float(v) for v in popt)
+        if not (np.isfinite(ec50) and np.isfinite(hill)) or ec50 <= 0 or hill <= 0:
+            continue
+        recovered.append(ec50)
+    record = {
+        "method": "nonparametric bootstrap over measured concentrations",
+        "requested": n_boot,
+        "successful": len(recovered),
+        "seed": seed,
+    }
+    if len(recovered) < max(2, n_boot // 2):
+        record["reason"] = "成功重拟合次数不足一半，不给区间"
+        return None, record
+    lower, upper = np.percentile(recovered, [2.5, 97.5])
+    return [float(lower), float(upper)], record
+
+
+def fit_dose_response(doses, values, *, bootstrap=200, seed=7):
     """Fit a 4PL to one condition's dose series.
 
-    Returns the fitted parameters plus the fit quality. A dose series that
-    cannot be fitted — too few distinct concentrations, or no monotone trend —
-    returns ``None`` for the parameters rather than a made-up curve.
+    Returns the fitted parameters, the fit quality and a bootstrap interval for
+    the EC50. A dose series that cannot be fitted — too few distinct
+    concentrations, no positive concentrations, or a failed optimisation —
+    returns ``None`` for the parameters rather than a made-up curve;
+    :func:`explain_dose_failure` says which of those it was.
     """
     doses = np.asarray(doses, dtype=float)
     values = np.asarray(values, dtype=float)
@@ -111,19 +159,54 @@ def fit_dose_response(doses, values):
         return None
     if hill <= 0 or ec50 <= 0:
         return None
+    # A flat series "fits" a 4PL with top == bottom and an arbitrary EC50: the
+    # optimiser is free to put the midpoint anywhere because nothing constrains it.
+    # Reporting that curve would be inventing an EC50 for a condition that showed
+    # no response, so it is refused instead.
+    amplitude = abs(top - bottom)
+    scale = max(abs(top), abs(bottom), 1e-12)
+    if amplitude / scale < 1e-6:
+        return None
     predicted = four_pl(doses, bottom, top, ec50, hill)
     residual = float(np.sum((values - predicted) ** 2))
     total = float(np.sum((values - mean(values)) ** 2))
     r2 = 1.0 - residual / total if total > 0 else float("nan")
+    if not math.isfinite(r2):
+        return None
+    interval, record = _ec50_interval(
+        doses, values, n_boot=bootstrap, seed=seed
+    )
     return {
         "bottom": bottom,
         "top": top,
         "ec50": ec50,
         "hill": hill,
+        "ec50_ci95": interval,
+        "bootstrap": record,
         "r_squared": r2,
         "n_points": len(doses),
         "dose_range": [float(doses.min()), float(doses.max())],
     }
+
+
+def explain_dose_failure(doses, values):
+    """Why a dose series could not be fitted, in the caller's terms.
+
+    Returning None from the fit without a reason leaves a reviewer unable to tell
+    "this condition has no dose series" from "the optimiser diverged". The three
+    causes are named separately.
+    """
+    doses = np.asarray(doses, dtype=float)
+    values = np.asarray(values, dtype=float)
+    if len(doses) < 4:
+        return f"只有 {len(doses)} 个浓度点，4PL 至少需要 4 个"
+    if len(np.unique(doses)) < 4:
+        return f"{len(np.unique(doses))} 个不同浓度，4PL 至少需要 4 个"
+    if np.any(doses <= 0):
+        return "含非正浓度，无法取对数尺度拟合"
+    if np.allclose(values, values[0]):
+        return "各浓度响应完全一致，曲线不可辨识"
+    return "优化未收敛或参数越界（EC50 ≤ 0 / Hill ≤ 0）"
 
 
 # -------------------------------------------------------------------- effect size
@@ -316,22 +399,43 @@ def _flag_outliers(records):
 
 
 def _dose_curves(records):
-    """Fit a 4PL per condition when the condition carries a dose series."""
+    """Fit a 4PL per condition when the condition carries a dose series.
+
+    Returns ``(curves, points, failures)``: the fits, the aggregated measurements
+    the fits were computed from (so a figure can be drawn from the same numbers),
+    and — for every condition with a dose series that could not be fitted — the
+    reason. A condition with no dose column at all appears in none of the three.
+    """
     by_condition = defaultdict(lambda: defaultdict(list))
     for record in records:
         if record["dose"] is None:
             continue
         by_condition[record["condition"]][record["dose"]].append(record["value"])
     curves = {}
+    points = []
+    failures = {}
     for condition, doses in by_condition.items():
-        points = []
+        series = []
         for dose, values in doses.items():
-            points.append((dose, mean(values)))
-        points.sort()
-        fit = fit_dose_response([p[0] for p in points], [p[1] for p in points])
+            series.append((dose, mean(values), len(values)))
+        series.sort()
+        points.extend(
+            {
+                "condition": condition,
+                "dose": float(dose),
+                "mean": float(value),
+                "n": int(count),
+            }
+            for dose, value, count in series
+        )
+        fit = fit_dose_response([p[0] for p in series], [p[1] for p in series])
         if fit is not None:
             curves[condition] = fit
-    return curves
+        else:
+            failures[condition] = explain_dose_failure(
+                [p[0] for p in series], [p[1] for p in series]
+            )
+    return curves, points, failures
 
 
 def _pairwise(conditions, subject_means, records):
@@ -392,7 +496,7 @@ def analyse(raw, meta):
     if not comparisons:
         raise WetLabError("条件不足，无法比较")
     flagged = _flag_outliers(records)
-    curves = _dose_curves(records)
+    curves, dose_points, dose_failures = _dose_curves(records)
     summary = {
         "schema": "ycg.wetlab-analysis.v1",
         "n_rows": len(records),
@@ -403,6 +507,8 @@ def analyse(raw, meta):
         "layout": "long_csv",
         "comparisons": comparisons,
         "dose_response": curves,
+        "dose_curve": dose_points,
+        "dose_response_failures": dose_failures,
         "outliers_flagged": flagged,
         "outliers_removed": 0,
         "note": (

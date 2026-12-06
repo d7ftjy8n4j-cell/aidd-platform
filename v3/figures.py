@@ -85,6 +85,11 @@ def _emit(fig, stem):
     return out
 
 
+def emit(fig, stem):
+    """Public name for the shared renderer (SVG/PDF/TIFF/PNG, clock-free)."""
+    return _emit(fig, stem)
+
+
 def _read(outputs, name):
     raw = outputs.get(name)
     if raw is None:
@@ -168,6 +173,104 @@ def screen_scores(outputs):
     return _emit(fig, "screen-scores")
 
 
+def venn_targets(outputs):
+    """Two-set Venn of the drug side and the disease side, counts from the table.
+
+    GAPS listed this as blocked: the archive only held the intersection, so a
+    Venn would have been an estimate. `tables/target_sets.csv` now carries both
+    sides, and this figure re-derives every number from it, so the picture cannot
+    disagree with the table.
+    """
+    df = _read(outputs, "tables/target_sets.csv")
+    if df is None or df.empty or not {"side", "gene"} <= set(df.columns):
+        return {}
+    sets = {side: set(group["gene"].dropna().astype(str)) for side, group in df.groupby("side")}
+    if len(sets) != 2:
+        return {}
+    (left_name, left), (right_name, right) = sorted(sets.items())
+    shared = left & right
+    left_only, right_only = left - right, right - left
+
+    fig, ax = plt.subplots(figsize=(FIG_W * 0.8, FIG_H * 0.8))
+    ax.add_patch(plt.Circle((0.38, 0.5), 0.3, alpha=0.45, color=PALETTE["primary"]))
+    ax.add_patch(plt.Circle((0.62, 0.5), 0.3, alpha=0.45, color=PALETTE["accent"]))
+    ax.text(0.28, 0.5, str(len(left_only)), ha="center", va="center", fontsize=12)
+    ax.text(0.50, 0.5, str(len(shared)), ha="center", va="center", fontsize=12, weight="bold")
+    ax.text(0.72, 0.5, str(len(right_only)), ha="center", va="center", fontsize=12)
+    ax.text(0.22, 0.88, f"{left_name} ({len(left)})", ha="center", fontsize=9)
+    ax.text(0.78, 0.88, f"{right_name} ({len(right)})", ha="center", fontsize=9)
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    ax.set_title(
+        f"Target sets: {len(left)} vs {len(right)}, shared {len(shared)}"
+    )
+    return _emit(fig, "target-venn")
+
+
+def chemical_space(outputs):
+    """PCA projection of the deck with the shortlisted molecules marked.
+
+    The projection is PCA over Morgan bit vectors, not UMAP or t-SNE; the axis
+    labels carry the explained variance so a reader can see how much of the
+    picture the first two components actually account for.
+    """
+    df = _read(outputs, "tables/screen_space.csv")
+    if df is None or df.empty:
+        return {}
+    import json
+
+    summary = json.loads(outputs["summary.json"]) if "summary.json" in outputs else {}
+    space = (summary.get("cheminformatics") or {}).get("chemical_space") or {}
+    ratio = space.get("explained_variance_ratio") or [None, None]
+    labels = space.get("axis_labels") or []
+    method_label = (space.get("method_id") or "pca").upper()
+    fig, ax = _figure()
+    picked = df[df["highlight"].astype(str).str.lower().isin(("true", "1"))]
+    rest = df.drop(picked.index)
+    ax.scatter(rest["pc1"], rest["pc2"], s=8, color=PALETTE["muted"],
+               label=f"scored deck (n={len(rest)})", linewidth=0)
+    if len(picked):
+        ax.scatter(picked["pc1"], picked["pc2"], s=22, color=PALETTE["accent"],
+                   edgecolor=PALETTE["primary"], linewidth=0.4,
+                   label=f"shortlist (n={len(picked)})")
+    if len(labels) == 2:
+        ax.set_xlabel(labels[0])
+        ax.set_ylabel(labels[1])
+    else:
+        first = "PC1" if ratio[0] is None else f"PC1 ({ratio[0]:.1%})"
+        second = "PC2" if ratio[1] is None else f"PC2 ({ratio[1]:.1%})"
+        ax.set_xlabel(f"{first} of Morgan-bit PCA")
+        ax.set_ylabel(f"{second} of Morgan-bit PCA")
+    ax.set_title(f"Chemical space ({method_label}, n={len(df)})")
+    ax.legend(loc="best")
+    return _emit(fig, "screen-chemical-space")
+
+
+def shap_importance(outputs):
+    """Mean |SHAP| per descriptor across the explained molecules.
+
+    Attribution of the model's arithmetic, not a mechanism: the axis says so.
+    """
+    df = _read(outputs, "tables/shap_contributions.csv")
+    if df is None or df.empty:
+        return {}
+    means = (
+        df.assign(absolute=df["shap"].abs())
+        .groupby("feature")["absolute"]
+        .mean()
+        .sort_values()
+    )
+    fig, ax = _figure()
+    ax.barh(means.index, means.values, color=PALETTE["accent"],
+            edgecolor=PALETTE["primary"], linewidth=0.4)
+    ax.set_xlabel("mean |SHAP| over explained molecules (model score units)")
+    ax.set_title(f"Model attribution (n={df['molecule'].nunique()} molecules)")
+    ax.grid(axis="y", visible=False)
+    return _emit(fig, "screen-shap")
+
+
 def druglikeness(outputs):
     """Lipinski property spread of the shortlisted candidates."""
     df = _read(outputs, "tables/screen_shortlist.csv")
@@ -192,9 +295,51 @@ def druglikeness(outputs):
 
 
 RENDERERS = {
-    "network": (enrichment_bubble, core_targets),
-    "screen": (screen_scores, druglikeness),
+    "network": (enrichment_bubble, core_targets, venn_targets),
+    "screen": (screen_scores, druglikeness, chemical_space, shap_importance),
+    "herb_disease": (venn_targets,),
 }
+
+
+def gsea(outputs):
+    """Ranked normalised enrichment scores, coloured by adjusted significance.
+
+    Only gene sets that could actually be tested appear. A set skipped for being
+    too small is reported in the summary as skipped — drawing it as a zero bar
+    would invent a result for a test that never ran.
+
+    The axis is NES, not effect size, and colour is a BH-adjusted q-value, so the
+    picture answers "which sets ranked high, and did they survive correction",
+    not "how big is the biology".
+    """
+    df = _read(outputs, "tables/gsea.csv")
+    if df is None or df.empty:
+        return {}
+    df = df.copy()
+    for column in ("nes", "q_value"):
+        if column in df.columns:
+            df[column] = pd.to_numeric(df[column], errors="coerce")
+    if "nes" not in df.columns:
+        return {}
+    df = df.dropna(subset=["nes"])
+    if df.empty:
+        return {}
+    top = df.loc[df["nes"].abs().sort_values(ascending=False).index].head(15)
+    top = top.sort_values("nes")
+    fig, ax = _figure()
+    colours = [
+        PALETTE["accent"] if (q == q and q is not None and q <= 0.05) else PALETTE["muted"]
+        for q in top.get("q_value", pd.Series([float("nan")] * len(top)))
+    ]
+    ax.barh(top["gene_set"].astype(str), top["nes"], color=colours, height=0.7)
+    ax.axvline(0.0, color=PALETTE["primary"], linewidth=0.8)
+    ax.set_xlabel("Normalized enrichment score (NES)")
+    ax.set_ylabel("")
+    ax.set_title(
+        f"GSEA · top {len(top)} gene sets by |NES| (accent = q ≤ 0.05)", fontsize=8
+    )
+    ax.tick_params(axis="y", labelsize=6)
+    return _emit(fig, "omics-gsea")
 
 
 def render(route, outputs):

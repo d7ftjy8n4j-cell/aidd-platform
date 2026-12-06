@@ -211,3 +211,42 @@ def test_route_refuses_a_citation_that_is_not_in_the_response(state):
     assert summary["n_citations"] == 2
     rows = list(csv.DictReader(io.StringIO(out["tables/citations.csv"].decode())))
     assert rows[0]["pmid"] == "99999999"
+
+
+# ------------------------------------------------------- local uploaded papers
+
+
+def test_uploaded_papers_are_indexed_and_labelled_lexical(state):
+    import json as _json
+
+    papers = [
+        {"name": "resistance.txt",
+         "text": "EGFR 抑制剂耐药机制包括 T790M 突变。\n\n"
+                 "C797S mutation abolishes covalent binding of third-generation inhibitors "
+                 "and MET amplification provides a bypass route."},
+        {"name": "chemistry.txt",
+         "text": "Aromatic ring geometry dominates the docking score in this series, "
+                 "and ligand efficiency falls with molecular weight."},
+    ]
+    payload = _json.dumps(papers, ensure_ascii=False).encode("utf-8")
+    state["sources"]["papers.json"] = (payload, {"sha256": "1" * 64})
+
+    out = run(state, search_term="T790M 耐药")
+    summary = _json.loads(out["summary.json"])
+    local = summary["local_literature_index"]
+    assert local["n_documents"] == 2
+    assert local["n_chunks"] >= 2
+    assert "词法检索" in local["method"]
+    assert local["n_hits"] >= 1
+    assert "tables/passages.csv" in out
+    assert "resistance.txt#" in out["tables/passages.csv"].decode("utf-8")
+    assert "不是神经语义检索" in out["report.md"].decode("utf-8")
+
+
+def test_without_uploads_the_route_stays_remote_only(state):
+    import json as _json
+
+    out = run(state)
+    summary = _json.loads(out["summary.json"])
+    assert summary["local_literature_index"] is None
+    assert "tables/passages.csv" not in out

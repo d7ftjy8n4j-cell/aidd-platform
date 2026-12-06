@@ -19,14 +19,14 @@ from sklearn import __version__ as sklearn_version
 from utils.teach_lab import DESCRIPTOR_NAMES, clean_activity_data, compute_descriptors
 
 
-def predict(card: dict, target: str, smiles: str) -> dict:
-    if (
-        target != "CHEMBL203"
-        or card["target"] != target
-        or card["endpoint"] != "IC50_nM"
-        or card["features"] != DESCRIPTOR_NAMES
-    ):
-        raise ValueError("模型靶点、特征或终点不匹配")
+def vote_stats(card: dict, smiles: str) -> dict:
+    """Spread of the 64 tree votes for one molecule.
+
+    This is the forest's internal disagreement, not a confidence interval: the
+    trees were trained on bootstrap resamples of one snapshot, so a narrow spread
+    means the ensemble agrees with itself, not that the prediction is right. The
+    field names and the note say so; nothing here is calibrated.
+    """
     feats = compute_descriptors(smiles)
     if not feats or not all(math.isfinite(v) for v in feats.values()):
         raise ValueError("预测分子无有效结构")
@@ -41,12 +41,66 @@ def predict(card: dict, target: str, smiles: str) -> dict:
                 else "right"
             )
             node = tree[child][node]
+        votes.append(float(tree["p1"][node]))
+    values = np.asarray(votes, dtype=float)
+    return {
+        "mean": float(values.mean()),
+        "std": float(values.std()),
+        "p05": float(np.percentile(values, 5)),
+        "p95": float(np.percentile(values, 95)),
+        "min": float(values.min()),
+        "max": float(values.max()),
+        "n_trees": int(values.size),
+        "interpretation": (
+            "森林内部 64 棵树的分歧，不是抽样置信区间，也未校准："
+            "分歧小只说明这组树彼此一致。"
+        ),
+    }
+
+
+def score_features(card: dict, values) -> float:
+    """Score one already-computed descriptor vector with the archived forest.
+
+    Kept separate from :func:`predict` so an explainer can call the exact same
+    traversal on a numeric vector: if the two paths could disagree, an
+    explanation would describe a different model than the one being explained.
+    """
+    x = np.asarray(values, dtype=np.float32)
+    if x.shape != (len(card["features"]),):
+        raise ValueError(
+            f"特征向量长度应为 {len(card['features'])}，实际为 {x.shape}"
+        )
+    votes = []
+    for tree in card["trees"]:
+        node = 0
+        while tree["left"][node] != -1:
+            child = (
+                "left"
+                if x[tree["feature"][node]].item() <= tree["threshold"][node]
+                else "right"
+            )
+            node = tree[child][node]
         votes.append(tree["p1"][node])
+    return float(np.mean(votes))
+
+
+def predict(card: dict, target: str, smiles: str) -> dict:
+    if (
+        target != "CHEMBL203"
+        or card["target"] != target
+        or card["endpoint"] != "IC50_nM"
+        or card["features"] != DESCRIPTOR_NAMES
+    ):
+        raise ValueError("模型靶点、特征或终点不匹配")
+    feats = compute_descriptors(smiles)
+    if not feats or not all(math.isfinite(v) for v in feats.values()):
+        raise ValueError("预测分子无有效结构")
+    x = np.asarray([feats[n] for n in card["features"]], dtype=np.float32)
     outside = [
         n for n, (lo, hi) in card["training_ranges"].items() if not lo <= feats[n] <= hi
     ]
     return {
-        "p_class_1": float(np.mean(votes)),
+        "p_class_1": score_features(card, x),
         "outside_training_ranges": outside,
         "domain_note": "单变量范围只用于外推提示；模型未作概率校准。",
     }

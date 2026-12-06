@@ -64,11 +64,35 @@ def _roc_points(labels, scores):
 
 
 def _auc(labels, scores):
-    """AUC from the ROC points (trapezoid)."""
-    fpr, tpr = _roc_points(labels, scores)
-    if fpr is None:
+    """AUC with the rank (Mann-Whitney) definition, ties averaged.
+
+    The model card reports `sklearn.metrics.roc_auc_score`, which is this
+    statistic. Trapezoid integration over the ROC points agrees only when no
+    two molecules share a score; a random forest with three-vote ties does not
+    satisfy that, and the figure then disagreed with the card in the fifth
+    decimal — two numbers for one claim. Same definition here, so they agree.
+    """
+    labels = np.asarray(labels, dtype=int)
+    scores = np.asarray(scores, dtype=float)
+    positives = int(labels.sum())
+    negatives = int(len(labels) - positives)
+    if positives == 0 or negatives == 0:
         return None
-    return float(np.trapezoid(tpr, fpr))
+    order = np.argsort(scores, kind="stable")
+    ordered = scores[order]
+    ranks = np.empty(len(scores), dtype=float)
+    start = 0
+    while start < len(ordered):
+        end = start
+        while end + 1 < len(ordered) and ordered[end + 1] == ordered[start]:
+            end += 1
+        # Average rank for a tied group: (first + last) / 2, 1-based.
+        ranks[order[start:end + 1]] = (start + end) / 2.0 + 1.0
+        start = end + 1
+    positive_rank_sum = float(ranks[labels == 1].sum())
+    return (positive_rank_sum - positives * (positives + 1) / 2.0) / (
+        positives * negatives
+    )
 
 
 def _pr_curve(labels, scores):

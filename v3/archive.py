@@ -14,7 +14,23 @@ FORMAT = "ycg-research/1"
 def write(
     path: Path, record: dict, sources: dict, outputs: dict, captures: dict | None = None
 ) -> None:
-    payload = {**(captures or {}), **outputs, "review.json": encoded(record)}
+    # Word and Excel are views of the same numbers, like the figures: they are
+    # assembled here from the archived outputs, kept as captures so replay does
+    # not depend on a document renderer, and they report a missing library
+    # instead of quietly producing nothing.
+    from v3 import exports, handoff, knime
+
+    views = dict(captures or {})
+    # KNIME needs the column types; inferring them from the archived values is a
+    # view of the same bytes, so it rides along as a capture rather than a result.
+    views.update(knime.attach(outputs))
+    try:
+        views.update(exports.attach(outputs, record.get("approved_plan", {})))
+    except Exception as exc:  # an export must never fail a study
+        views["export-unavailable.txt"] = (
+            "导出未生成：" + type(exc).__name__ + ": " + str(exc) + '\n'
+        ).encode("utf-8")
+    payload = {**views, **outputs, "review.json": encoded(record)}
     payload.update({"sources/" + name: raw for name, (raw, _) in sources.items()})
     payload["source-index.json"] = encoded(
         {name: meta for name, (_, meta) in sources.items()}
@@ -22,6 +38,10 @@ def write(
     manifest = {
         "schema": FORMAT,
         "versions": versions(),
+        # Which renderer wrote the Markdown members. Replay applies the version
+        # recorded here instead of assuming the current one, so an archive stays
+        # reproducible when the report format evolves.
+        "render": {"report": handoff.REPORT_RENDER},
         "files": {n: digest(b) for n, b in payload.items()},
         "outputs": sorted(outputs),
         "replay": "python -m v3.archive <zip>",
@@ -30,6 +50,83 @@ def write(
         z.writestr("manifest.json", encoded(manifest))
         for name, raw in sorted(payload.items()):
             z.writestr(name, raw)
+
+
+def _renderer_plan(manifest: dict, declared: set) -> dict:
+    """Which members must be compared under an older renderer.
+
+    Returns {member: archived_render_version} for members whose archived
+    renderer differs from the one this code implements. A manifest without the
+    field predates renderer versioning, so it was written by renderer "1".
+    """
+    from v3 import handoff
+
+    recorded = str((manifest.get("render") or {}).get("report", "1"))
+    if recorded == handoff.REPORT_RENDER or "report.md" not in declared:
+        return {}
+    return {"report.md": recorded}
+
+
+def _compare_member(name, archived, recomputed, *, rel_tol, abs_tol, archive_render):
+    """Compare one member, applying the archive's renderer when it differs.
+
+    An older renderer is reproduced on *both* sides before the strict
+    comparison runs, so a tampered report still diverges: only the paragraph the
+    newer renderer adds is removed, never the route's own text.
+    """
+    from v3 import handoff
+
+    if archive_render and name.endswith(".md"):
+        left = handoff.strip_level_line(archived)
+        right = handoff.strip_level_line(recomputed)
+        if left == right:
+            return replay_compare.Comparison(
+                replay_compare.RENDERER_EQUIVALENT,
+                f"按归档渲染器 {archive_render} 复现（当前为 {handoff.REPORT_RENDER}）",
+            )
+        return replay_compare.compare(name, left, right, rel_tol=rel_tol, abs_tol=abs_tol)
+    return replay_compare.compare(
+        name, archived, recomputed, rel_tol=rel_tol, abs_tol=abs_tol
+    )
+
+
+def recompute_policy(route: str) -> dict:
+    """The reproducibility class a route declares for offline replay.
+
+    A route that cannot be bit-reproduced says so here instead of failing the
+    replay with a divergence it cannot avoid, and names the one member whose
+    numbers can legitimately be compared.
+    """
+    if route == "md":
+        from v3.md_route import RECOMPUTE
+
+        return RECOMPUTE
+    if route == "redock":
+        # The preparation step protonates the receptor with Open Babel, and its
+        # added hydrogens land in slightly different places between runs: two
+        # preparations of the same 5AUW input differed in 1166 diff lines, all
+        # of them hydrogen coordinates. The search itself is stable — the ligand
+        # preparation, the poses and the scores were byte-identical — so the
+        # preparation file is excluded from the byte comparison and the results
+        # are not demoted to "environment-dependent".
+        return {
+            "class": replay_compare.BYTE_IDENTICAL,
+            "rel_tol": replay_compare.DEFAULT_REL_TOL,
+            "abs_tol": replay_compare.DEFAULT_ABS_TOL,
+            "exclude_members": ["docking/receptor.pdbqt"],
+            "reason": (
+                "Open Babel 质子化加氢的坐标不逐位复现（同输入两次制备的 SHA-256 不同，"
+                "差异全在氢原子坐标）；配体制备、姿势与分数逐位一致，"
+                "因此仅该受体制备文件不参与逐位比较"
+            ),
+        }
+    return {
+        "class": replay_compare.BYTE_IDENTICAL,
+        "rel_tol": replay_compare.DEFAULT_REL_TOL,
+        "abs_tol": replay_compare.DEFAULT_ABS_TOL,
+        "exclude_members": [],
+        "reason": "",
+    }
 
 
 def verify(path: Path) -> dict:
@@ -98,9 +195,25 @@ def verify(path: Path) -> dict:
         if absent:
             raise ValueError(f"离线复算缺少归档声明的成员: {sorted(absent)}")
         added = sorted(produced - declared)
+        policy = recompute_policy(record["approved_plan"]["route"])
+        excluded = set(policy.get("exclude_members") or ())
+        renderer = _renderer_plan(manifest, declared)
         comparisons = {
-            name: replay_compare.compare(name, z.read(name), outputs[name])
+            name: _compare_member(
+                name,
+                z.read(name),
+                outputs[name],
+                rel_tol=policy["rel_tol"],
+                abs_tol=policy["abs_tol"],
+                archive_render=renderer.get(name),
+            )
             for name in sorted(declared)
+            if name not in excluded
+        }
+        not_recompared = {
+            name: policy.get("reason") or "路线声明的复现类别不要求逐位复算"
+            for name in sorted(declared)
+            if name in excluded
         }
         failed = {
             name: c.as_dict()
@@ -118,9 +231,23 @@ def verify(path: Path) -> dict:
             for n, c in comparisons.items()
             if c.verdict == replay_compare.NUMERIC_EQUIVALENT
         }
-        verdict = (
-            replay_compare.BYTE_IDENTICAL if not numeric_only else replay_compare.NUMERIC_EQUIVALENT
-        )
+        # Members that only matched once the archive's own renderer was applied.
+        # Reported separately so a format change is never read as byte equality.
+        rendered_only = {
+            n: c.reason
+            for n, c in comparisons.items()
+            if c.verdict == replay_compare.RENDERER_EQUIVALENT
+        }
+        if rendered_only:
+            verdict = replay_compare.RENDERER_EQUIVALENT
+        elif numeric_only:
+            verdict = replay_compare.NUMERIC_EQUIVALENT
+        else:
+            verdict = replay_compare.BYTE_IDENTICAL
+        if policy["class"] != replay_compare.BYTE_IDENTICAL:
+            # The route declared a weaker class up front; the deviation is
+            # still reported below, so nothing is hidden by the label.
+            verdict = policy["class"]
         return {
             "project": record["project_id"],
             "task": record["task_id"],
@@ -130,7 +257,11 @@ def verify(path: Path) -> dict:
             "verdict": verdict,
             "byte_identical": byte_identical,
             "numeric_only": numeric_only,
+            "renderer_applied": rendered_only,
             "max_relative_deviation": max(numeric_only.values(), default=0.0),
+            "recompute_class": policy["class"],
+            "recompute_reason": policy.get("reason", ""),
+            "not_recompared": not_recompared,
             "same_environment": manifest["versions"] == versions(),
             "recorded_python": manifest["versions"].get("python"),
             "replay_python": versions().get("python"),
