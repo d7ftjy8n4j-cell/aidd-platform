@@ -18,7 +18,7 @@ def write(
     # assembled here from the archived outputs, kept as captures so replay does
     # not depend on a document renderer, and they report a missing library
     # instead of quietly producing nothing.
-    from v3 import exports, knime
+    from v3 import exports, handoff, knime
 
     views = dict(captures or {})
     # KNIME needs the column types; inferring them from the archived values is a
@@ -38,6 +38,10 @@ def write(
     manifest = {
         "schema": FORMAT,
         "versions": versions(),
+        # Which renderer wrote the Markdown members. Replay applies the version
+        # recorded here instead of assuming the current one, so an archive stays
+        # reproducible when the report format evolves.
+        "render": {"report": handoff.REPORT_RENDER},
         "files": {n: digest(b) for n, b in payload.items()},
         "outputs": sorted(outputs),
         "replay": "python -m v3.archive <zip>",
@@ -46,6 +50,44 @@ def write(
         z.writestr("manifest.json", encoded(manifest))
         for name, raw in sorted(payload.items()):
             z.writestr(name, raw)
+
+
+def _renderer_plan(manifest: dict, declared: set) -> dict:
+    """Which members must be compared under an older renderer.
+
+    Returns {member: archived_render_version} for members whose archived
+    renderer differs from the one this code implements. A manifest without the
+    field predates renderer versioning, so it was written by renderer "1".
+    """
+    from v3 import handoff
+
+    recorded = str((manifest.get("render") or {}).get("report", "1"))
+    if recorded == handoff.REPORT_RENDER or "report.md" not in declared:
+        return {}
+    return {"report.md": recorded}
+
+
+def _compare_member(name, archived, recomputed, *, rel_tol, abs_tol, archive_render):
+    """Compare one member, applying the archive's renderer when it differs.
+
+    An older renderer is reproduced on *both* sides before the strict
+    comparison runs, so a tampered report still diverges: only the paragraph the
+    newer renderer adds is removed, never the route's own text.
+    """
+    from v3 import handoff
+
+    if archive_render and name.endswith(".md"):
+        left = handoff.strip_level_line(archived)
+        right = handoff.strip_level_line(recomputed)
+        if left == right:
+            return replay_compare.Comparison(
+                replay_compare.RENDERER_EQUIVALENT,
+                f"按归档渲染器 {archive_render} 复现（当前为 {handoff.REPORT_RENDER}）",
+            )
+        return replay_compare.compare(name, left, right, rel_tol=rel_tol, abs_tol=abs_tol)
+    return replay_compare.compare(
+        name, archived, recomputed, rel_tol=rel_tol, abs_tol=abs_tol
+    )
 
 
 def recompute_policy(route: str) -> dict:
@@ -155,13 +197,15 @@ def verify(path: Path) -> dict:
         added = sorted(produced - declared)
         policy = recompute_policy(record["approved_plan"]["route"])
         excluded = set(policy.get("exclude_members") or ())
+        renderer = _renderer_plan(manifest, declared)
         comparisons = {
-            name: replay_compare.compare(
+            name: _compare_member(
                 name,
                 z.read(name),
                 outputs[name],
                 rel_tol=policy["rel_tol"],
                 abs_tol=policy["abs_tol"],
+                archive_render=renderer.get(name),
             )
             for name in sorted(declared)
             if name not in excluded
@@ -187,11 +231,19 @@ def verify(path: Path) -> dict:
             for n, c in comparisons.items()
             if c.verdict == replay_compare.NUMERIC_EQUIVALENT
         }
-        verdict = (
-            replay_compare.BYTE_IDENTICAL
-            if not numeric_only
-            else replay_compare.NUMERIC_EQUIVALENT
-        )
+        # Members that only matched once the archive's own renderer was applied.
+        # Reported separately so a format change is never read as byte equality.
+        rendered_only = {
+            n: c.reason
+            for n, c in comparisons.items()
+            if c.verdict == replay_compare.RENDERER_EQUIVALENT
+        }
+        if rendered_only:
+            verdict = replay_compare.RENDERER_EQUIVALENT
+        elif numeric_only:
+            verdict = replay_compare.NUMERIC_EQUIVALENT
+        else:
+            verdict = replay_compare.BYTE_IDENTICAL
         if policy["class"] != replay_compare.BYTE_IDENTICAL:
             # The route declared a weaker class up front; the deviation is
             # still reported below, so nothing is hidden by the label.
@@ -205,6 +257,7 @@ def verify(path: Path) -> dict:
             "verdict": verdict,
             "byte_identical": byte_identical,
             "numeric_only": numeric_only,
+            "renderer_applied": rendered_only,
             "max_relative_deviation": max(numeric_only.values(), default=0.0),
             "recompute_class": policy["class"],
             "recompute_reason": policy.get("reason", ""),
