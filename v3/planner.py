@@ -227,9 +227,14 @@ def route_issue(question: str, plan: dict) -> str | None:
             "请在 discrimination 中写明该路线如何区分这些假设。"
         )
     for item in hypotheses:
-        if not item.get("supporting") and not item.get("contradicting"):
+        named = item.get("supporting") or item.get("contradicting")
+        status = item.get("status") or "insufficient_evidence"
+        if not named and status != "insufficient_evidence":
+            # 自称 supported/contradicted 却点不出任何证据文件，是站不住的结论，
+            # 不是可以放行的探索性假设，这里必须拦。
             return (
-                f"假设「{item.get('statement', '')[:40]}…」既无支持证据也无反对证据，"
-                "请补充证据文件或将其状态标为 insufficient_evidence。"
+                f"假设「{item.get('statement', '')[:40]}…」标注为 {status}，"
+                "但没有列出任何证据文件。请补充 supporting/contradicting，"
+                "或改回 insufficient_evidence 表示尚未取得证据。"
             )
     return None
